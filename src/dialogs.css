@@ -231,14 +231,14 @@
 .modal form > label > * {
   margin-top: 7px;
 }
-.modal form > label.example-switch {
+.modal form > label.preview-switch {
   display: flex;
   align-items: center;
   gap: 9px;
   cursor: pointer;
   line-height: 20px;
 }
-.example-switch input[type='checkbox'] {
+.preview-switch input[type='checkbox'] {
   margin: 0;
   cursor: pointer;
   width: 17px;
@@ -254,9 +254,6 @@
 }
 .server-menu button.warn {
   color: #ff939f;
-}
-.try-guest {
-  margin-top: 10px;
 }
 .profile-edit {
   display: flex;

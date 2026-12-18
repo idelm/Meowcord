@@ -31,16 +31,14 @@ function SettingsTabs() {
 }
 
 function SettingsForm() {
-  const { me, show, run, notify, samples, setSamples,showPreviews,setPreviews } = useApp()
+  const { me, show, run, notify, showPreviews, setPreviews } = useApp()
   const [previewLinks,setPreviewLinks]=useState(showPreviews)
   const [form, patch] = useState({ ...me })
-  const [include, display] = useState(samples)
   const [busy, setBusy] = useState(false)
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
     if ((await run('profile', form)).ok) {
-      setSamples(include)
       setPreviews(previewLinks)
       show(null)
     }
@@ -139,11 +137,7 @@ function SettingsForm() {
           onChange={(e) => patch({ ...form, bio: e.target.value })}
         />
       </label>
-      <label className="example-switch">
-        <input type="checkbox" checked={include} onChange={(e) => display(e.target.checked)} />
-        Show sample profiles and conversations
-      </label>
-      <label className="example-switch">
+      <label className="preview-switch">
         <input type="checkbox" checked={previewLinks} onChange={e=>setPreviewLinks(e.target.checked)}/>
         Show link previews and embedded media
       </label>
@@ -166,9 +160,6 @@ function Profile({ user }: { user: User }) {
         {user.activity ? ' · ' + user.activity : ''}
       </div>
       {user.bio && <p>{user.bio}</p>}
-      {user.sample && (
-        <p className="notice">This sample profile is part of the starter community and won’t reply.</p>
-      )}
       {own ? (
         <button className="primary" onClick={() => show({ kind: 'settings' })}>
           <Settings />
@@ -184,7 +175,7 @@ function Profile({ user }: { user: User }) {
   )
 }
 function ServerForm({ invite, edit = false }: { invite?: string; edit?: boolean }) {
-  const { select, run, server, data, show } = useApp()
+  const { select, run, server, show } = useApp()
   const [join, switchMode] = useState(!!invite)
   const [name, write] = useState(edit ? server!.name : '')
   const [code, setCode] = useState(invite || '')
@@ -257,7 +248,7 @@ function ServerForm({ invite, edit = false }: { invite?: string; edit?: boolean 
       <button className="primary" disabled={busy}>
         {edit ? 'Save changes' : join ? 'Join server' : 'Create server'}
       </button>
-      {edit && server?.id !== data.starterId && (
+      {edit && (
         <button
           className="warn"
           type="button"
@@ -305,16 +296,6 @@ function Invite() {
         {copied ? 'Copied' : 'Copy invite link'}
       </button>
       {data.publicUrl.endsWith('.trycloudflare.com')&&<p className="notice">This address lasts until the host stops sharing. Accounts and messages stay on the host.</p>}
-      {!data.publicUrl && location.hostname === '127.0.0.1' && (
-        <a
-          className="secondary try-guest"
-          target="_blank"
-          rel="noopener noreferrer"
-          href={url.replace('127.0.0.1', 'localhost')}
-        >
-          Open a second local profile
-        </a>
-      )}
       {confirm?<><p>Replace this invite? Old links will stop working. Existing members keep access.</p>
         <div className="tabs"><button onClick={()=>setConfirm(false)}>Cancel</button>
         <button onClick={async()=>{if((await run('rotateInvite',{id:server.id})).ok)setConfirm(false)}}>Replace link</button></div></>:

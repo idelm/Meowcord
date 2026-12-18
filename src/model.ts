@@ -11,7 +11,6 @@ export type User = {
   status: 'online' | 'idle' | 'dnd' | 'offline'
   activity: string
   bio: string
-  sample?: boolean
 }
 export type Server = {
   id: string
@@ -56,7 +55,6 @@ export type VoiceMember = {
 export type Snapshot = {
   meId: string
   publicUrl: string
-  starterId: string
   iceServers: RTCIceServer[]
   users: User[]
   servers: Server[]
@@ -97,8 +95,6 @@ export type AppState = {
   toggleMute: () => void
   target?: string
   clearTarget: () => void
-  samples: boolean
-  setSamples: (visible: boolean) => void
   showPreviews: boolean
   setPreviews: (value:boolean)=>void
 }
@@ -110,7 +106,8 @@ export const socket = io({
   transports: ['websocket'],
 })
 export const statuses = { online: 'Online', idle: 'Idle', dnd: 'Do not disturb', offline: 'Invisible' }
-export const peer = (c: Channel, me: string) => c.memberIds?.find((id) => id !== me) || ''
+export const peer = (c: Channel, me: string) => c.memberIds?.find((id) => id !== me) ||
+  (c.type === 'dm' && c.memberIds?.length === 1 && c.memberIds[0] === me ? me : '')
 export const preview = (m: Message) => m.text || m.attachments.map((a) => a.name).join(', ')
 export const shortTime = (time: number) =>
   new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })

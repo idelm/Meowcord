@@ -161,7 +161,7 @@ function ChannelRow({ c }: { c: Channel }) {
   const { channel, select, voice, users, data, unread, show, server, me } = useApp()
   const active = c.id === channel.id
   const audio = c.type === 'voice'
-  const Glyph = audio ? Volume2 : c.id === 'announcements' ? Megaphone : c.id === 'rules' ? BookOpen : Hash
+  const Glyph = audio ? Volume2 : c.name === 'announcements' ? Megaphone : c.name === 'rules' ? BookOpen : Hash
   const joined = voice.channelId === c.id
   return (
     <>
@@ -259,9 +259,7 @@ function Channels() {
         })}
       </div>
     )
-  const groups = Array.from(new Set(list.map((c) => c.category))).sort((a, b) =>
-    a === 'Welcome' ? -1 : b === 'Welcome' ? 1 : 0,
-  )
+  const groups = Array.from(new Set(list.map((c) => c.category)))
   return (
     <>
       <div ref={menuArea} className="banner-wrap">
@@ -469,6 +467,16 @@ export function Header({
 export function Members({ all = false }: { all?: boolean }) {
   const { me, members, show, server, data, dm } = useApp()
   const list = all ? data.users.filter((u) => u.id !== me.id) : members
+  if (all && !list.length) {
+    return (
+      <>
+        <p>You can message friends once you share a server.</p>
+        {server?.invite && <button className="primary" onClick={() => show({ kind: 'invite' })}>
+          <UserRoundPlus /> Invite friends
+        </button>}
+      </>
+    )
+  }
   return (
     <div className="member-groups">
       {[false, true].map((off) => {
@@ -483,7 +491,7 @@ export function Members({ all = false }: { all?: boolean }) {
               <button
                 key={u.id}
                 className="member"
-                title={u.sample ? u.name + ' · Sample profile' : u.name}
+                title={u.name}
                 onClick={() => (all ? dm(u) : show({ kind: 'profile', user: u }))}
               >
                 <Avatar user={u} status size={36} />

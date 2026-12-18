@@ -49,6 +49,9 @@ test('Setup requires the private key and one winner, even for concurrent registr
   const status = await request('session')
   assert.equal(status.account, null)
   assert.equal(status.setupRequired, true)
+  for (const collection of ['accounts', 'users', 'servers', 'channels', 'messages']) {
+    assert.equal(store[collection].size, 0, 'Unconfigured host should have no ' + collection)
+  }
   assert.equal((await request('register', { ...owner, setupKey: undefined })).status, 403)
   assert.equal((await request('register', { ...owner, username: 'x' })).status, 400)
   assert.equal((await request('register', { ...owner, password: 'abcd' })).status, 400)
@@ -76,13 +79,18 @@ test('Setup requires the private key and one winner, even for concurrent registr
   const second = { ...owner, username: 'guest_123' }
   assert.equal((await request('register', second)).status, 403)
   assert.equal((await request('register', { ...second, invite: 'bad-code' })).status, 403)
-  const invite = store.servers.get('game').invite
+  assert.equal(store.accounts.size, 1)
+  assert.equal(store.users.size, 1)
+  assert.equal(store.servers.size, 1)
+  const [friends] = store.servers.values()
+  assert.deepEqual(friends.memberIds, [first.account.id])
+  const { invite } = friends
   const invited = await request('register', { ...second, invite: 'https://chat.example/invite/' + invite })
   assert.ok(invited.ok)
   assert.equal(store.accounts.size, 2)
-  for (const server of store.servers.values()) {
-    assert.equal(server.memberIds.includes(invited.account.id), server.id === 'game')
-  }
+  assert.equal(store.users.size, 2)
+  assert.equal(store.servers.size, 1)
+  assert.deepEqual(store.servers.get(friends.id).memberIds, [first.account.id, invited.account.id])
   assert.equal((await request('register', { ...second, username: 'GUEST_123', invite })).status, 409)
 })
 

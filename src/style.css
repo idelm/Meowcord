@@ -134,6 +134,27 @@ img {
   height: 100%;
   font: 800 23px var(--rounded);
 }
+.first-server {
+  padding: 24px;
+  text-align: center;
+  overflow: auto;
+  align-content: safe center;
+}
+.first-server h2 {
+  overflow-wrap: anywhere;
+}
+.first-server p {
+  max-width: 38ch;
+  color: var(--muted);
+  font: 450 15px/1.5 'Inter Variable', system-ui, sans-serif;
+}
+.first-server button:first-of-type {
+  background: var(--accent);
+  color: #352033;
+}
+.first-server button:first-of-type:hover {
+  background: #ffb9d5;
+}
 .shell {
   display: grid;
   height: 100%;
@@ -803,9 +824,6 @@ img {
   }
   .byline button {
     font-size: 16px;
-  }
-  .photo img.biscuit {
-    width: clamp(460px, 55vh, 650px);
   }
   .channel-name {
     height: 39px;

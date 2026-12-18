@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/nunito'
 import '@fontsource-variable/inter'
@@ -10,32 +10,18 @@ import { Dialogs } from './Dialogs'
 import { AccountGate, useAccount } from './accounts'
 import './style.css'
 
-function filterSamples(s: Snapshot): Snapshot {
-  const users = s.users.filter((u) => !u.sample)
-  const ids = new Set(users.map((u) => u.id))
-  const channels = s.channels.filter((c) => c.type !== 'dm' || c.memberIds?.every((id) => ids.has(id)))
-  const allowed = new Set(channels.map((c) => c.id))
-  const messages = s.messages.filter((m) => !m.id.startsWith('post-') && allowed.has(m.channelId))
-  return { ...s, users, channels, messages }
-}
 function App() {
   const {account,reset}=useAccount()
   const pref='meowcord-v2:'+account.id+':'
   const pending = useRef(new URLSearchParams(location.search).get('invite'))
-  const [snapshot, setData] = useState<Snapshot>()
+  const [data, setData] = useState<Snapshot>()
   const [showPreviews,updatePreviews]=useState(localStorage[pref+'previews']!=='hide')
   function setPreviews(value:boolean){
     localStorage[pref+'previews']=value?'show':'hide'
     updatePreviews(value)
   }
-  const [samples, toggleSamples] = useState(localStorage[pref+'samples'] === 'show' || (account.id==='me' && localStorage[pref+'samples']!=='hide'))
-  const data = useMemo(() => snapshot && (!samples ? filterSamples(snapshot) : snapshot), [samples, snapshot])
-  function setSamples(visible: boolean) {
-    localStorage[pref+'samples'] = visible ? 'show' : 'hide'
-    toggleSamples(visible)
-  }
   const [online, onlineSet] = useState(false)
-  const [id, setId] = useState(localStorage.getItem(pref+'channel') || 'general')
+  const [id, setId] = useState(localStorage.getItem(pref+'channel') || '')
   const [target, aim] = useState<string>()
   const [overlay, show] = useState<Overlay | null>(null)
   const [toast, tell] = useState('')
@@ -178,7 +164,7 @@ function App() {
   const unread: Record<string, number> = {}
   for (const m of data.messages) {
     const key = m.channelId
-    const since = seen[key] ?? (['cat-pics', 'gaming'].includes(key) ? 0 : baseline)
+    const since = seen[key] ?? baseline
     if (key !== activeId && m.authorId !== me.id && m.createdAt > since && !muted.includes(key))
       unread[key] = (unread[key] || 0) + 1
   }
@@ -226,19 +212,20 @@ function App() {
     toggleMute,
     target,
     clearTarget: () => aim(undefined),
-    samples,
-    setSamples,
     showPreviews,setPreviews,
   }
   const count = Object.values(unread).reduce((a, b) => a + b, 0)
-  document.title = (count ? '(' + count + ') ' : '') + (dmUser?.name || '#' + channel.name) + ' · Meowcord'
+  document.title = activeId
+    ? (count ? '(' + count + ') ' : '') + (dmUser?.name || '#' + channel.name) + ' · Meowcord'
+    : 'Meowcord'
   return (
     <Context.Provider value={ctx}>
-      {!activeId?<main className="loading">
-        <img src="/meowcord.svg" width="80" alt=""/>
+      {!activeId?<main className="loading first-server">
+        <img src="/meowcord.svg" width="80" alt="" />
         <h2>Welcome, @{account.username}</h2>
-        <button className="secondary" onClick={()=>show({kind:'server'})}>Create or join a server</button>
-        <button className="secondary" onClick={()=>show({kind:'settings'})}>User settings</button>
+        <p>Create a server to invite your friends or join one with a private invite.</p>
+        <button className="secondary" onClick={() => show({kind:'server'})}>Create or join a server</button>
+        <button className="secondary" onClick={() => show({kind:'settings'})}>User settings</button>
       </main>:<div className={'shell' + (sidebar ? ' drawer-open' : '') + (right && server ? ' has-members' : '')}>
         <Navigation close={() => openSidebar(false)} />
         <button className="nav-backdrop" aria-label="Close navigation" onClick={() => openSidebar(false)} />

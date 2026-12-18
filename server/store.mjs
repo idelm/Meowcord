@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { retireExamples } from './upgrade.mjs'
 
 // One server process owns each database. Keep a read-through copy of each
 // collection so that most socket events don't need to touch the disk.
@@ -16,6 +17,7 @@ export class Store {
     this.db = new DatabaseSync(filename)
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA secure_delete = ON;
       CREATE TABLE IF NOT EXISTS records (
         collection TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL,
         PRIMARY KEY(collection, id)
@@ -38,6 +40,7 @@ export class Store {
       this.db.close()
       throw new Error('Use a fresh v2 database for accounts. Keep the original guest database separate.')
     }
+    retireExamples(this)
     if (this.users.size === 0) {
       const initial = seed('me')
       this.save(...['users', 'servers', 'channels', 'messages'].flatMap(collection =>

@@ -2,10 +2,6 @@
 
 The built-in image generation tool created the artwork using the following prompts. The originals were resized and converted to WebP for offline use. The portrait sheet was sliced into 16 avatars. The app icon and server symbols are original vector designs.
 
-## public/art/biscuit.webp
-
-Use case: photorealistic-natural. Make a wide landscape 2:1 aspect candid phone photograph, a particularly adorable fluffy pale orange and cream baby ginger tabby kitten with a white chin, curled up on a dusty blush pink chunky cable knit blanket on a desk. Zoom in close, the kitten is the star, drowsily sprawled asleep facing us, its lovely face in the middle-right of the frame, eyes closed, one tiny paw hanging onto a pastel pink and cream mechanical computer keyboard in the foreground at lower left. Dreamy small soft round warm fairy lights bokeh and hazy purple-pink ambient light in the far background, cozy gaming bedroom at dusk, soft warm light on fine fur, gentle shadows, tangible real textures, photographic shallow depth of field. Heart-meltingly cute authentic amateur pet photo with an artful composition. The cat fills most of the frame. No text overlays, no watermark, no people, no graphic design.
-
 ## public/art/banner.webp
 
 Use case: stylized-concept. Wide 2.5:1 panoramic illustrated banner for a cozy community. Exquisite lo-fi pixel art of a tiny dark purple almost black cat with pointed ears and its tail curled up, viewed from behind, sitting on a roof on the right third watching the rooftops of a dreamy Japanese city at dusk. Sky filled with fluffy pink glowing coral clouds, apricot sunset on the left near horizon, lavender upper sky with tiny twinkling pixel stars and a small white crescent moon. A few diagonal utility wires slope down at left edge, pastel periwinkle and indigo distant silhouettes of skyscrapers dotted with lights. Clear high contrast silhouette of the black cat against the pink sky, cat's ears at 26% from top. Dark purple bottom. Crisp meticulous pixel clusters with visible squares like a retro 16-bit game background. Edge to edge full bleed, absolutely no text, lettering, branding, frame, UI or watermark.

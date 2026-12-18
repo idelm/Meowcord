@@ -7,28 +7,15 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { io } from 'socket.io-client'
 import { createApp } from './app.mjs'
-import { seed as actualSeed } from './seed.mjs'
+import { seed } from './seed.mjs'
 
-function seed(meId) {
-  return {
-    users: [{ id: meId, name: 'First', status: 'online' }, { id: 'demo', name: 'Echo', status: 'idle' }],
-    servers: [{ id: 'main', name: 'Cafe', memberIds: [meId, 'demo'], ownerId: meId, invite: 'starter' }],
-    channels: [
-      { id: 'public', serverId: 'main', type: 'text', name: 'general' },
-      { id: 'lobby', serverId: 'main', type: 'voice', name: 'Lobby' },
-      { id: 'thread', type: 'dm', memberIds: [meId, 'demo'] }
-    ],
-    messages: [{ id: 'hello', channelId: 'thread', authorId: 'demo', text: 'hi', attachments: [], reactions: {}, pinned: false, createdAt: Date.now() }]
-  }
-}
-
-async function fixture(t, initial = seed) {
+async function fixture(t) {
   const dataDir = mkdtempSync(join(tmpdir(), 'meowcord-'))
   const clients = new Set()
   let app, url, invite, count = 0
   const setupKey = randomBytes(32).toString('base64url')
   async function start() {
-    app = createApp({ dataDir, seed: initial, setupKey })
+    app = createApp({ dataDir, seed, setupKey })
     url = 'http://127.0.0.1:' + await app.listen(0)
   }
   async function close() {
@@ -87,31 +74,64 @@ async function fixture(t, initial = seed) {
   return { auth, client, setupKey, get url() { return url }, restart: async () => { await close(); await start() } }
 }
 
-test('Bundled community is internally consistent and ready for invitees', async t => {
-  const { client } = await fixture(t, actualSeed)
+test('Only registered people appear in a fresh, message-free Friends server', async t => {
+  const { client } = await fixture(t)
   const owner = await client(undefined, true)
-  const guest = await client(undefined, true)
   const { users, servers, channels, messages } = owner.state
   assert.equal(owner.state.meId, 'me')
-  assert.equal(guest.state.servers.length, 1)
-  assert.ok(servers.length > 1)
-  assert.ok(channels.some(c => c.id === 'general'))
-  assert.ok(channels.some(c => c.type === 'dm'))
-  assert.ok(!guest.state.channels.some(c => c.type === 'dm'))
-  for (const message of messages) {
-    assert.ok(users.some(user => user.id === message.authorId))
-    assert.ok(channels.some(c => c.id === message.channelId))
-    if (message.replyTo) assert.ok(messages.some(m => m.id === message.replyTo && m.channelId === message.channelId))
-  }
+  assert.ok(!('starterId' in owner.state))
+  assert.deepEqual(users.map(u => u.id), [owner.state.meId])
+  assert.equal(servers.length, 1)
+  const [friends] = servers
+  assert.equal(friends.name, 'Friends')
+  assert.equal(friends.ownerId, owner.state.meId)
+  assert.deepEqual(friends.memberIds, [owner.state.meId])
+  assert.ok(friends.invite)
+  assert.deepEqual(channels.map(c => [c.type, c.name]).sort(), [['text', 'general'], ['voice', 'Lounge']])
+  assert.ok(channels.every(c => c.serverId === friends.id))
+  assert.deepEqual(messages, [])
+  const guest = await client(undefined, true)
+  const participants = [owner.state.meId, guest.state.meId].sort()
+  assert.deepEqual(guest.state.users.map(u => u.id).sort(), participants)
+  assert.deepEqual(guest.state.servers.map(s => s.id), [friends.id])
+  assert.deepEqual([...guest.state.servers[0].memberIds].sort(), participants)
+  assert.deepEqual(guest.state.channels, channels)
+  assert.deepEqual(guest.state.messages, [])
   const channelId = guest.state.channels.find(c => c.type === 'voice').id
   const update = once(owner, 'voiceUpdates', { signal: AbortSignal.timeout(3000) })
   await guest.sendOk('voice', { channelId })
   assert.equal((await update)[0][0].userId, guest.state.meId)
   assert.equal(guest.state.voice.length, 0)
-  const hidden = channels.find(c => c.type === 'voice' && c.serverId !== guest.state.servers[0].id)
+  const { id } = await owner.sendOk('createServer', { name: 'Private' })
+  const hidden = owner.state.channels.find(c => c.type === 'voice' && c.serverId === id)
+  await guest.reject('voice', { channelId: hidden.id })
   const change = once(guest, 'voiceUpdates', { signal: AbortSignal.timeout(3000) })
   await owner.sendOk('voice', { channelId: hidden.id })
-  assert.equal((await change)[0].length, 1)
+  assert.deepEqual((await change)[0].map(v => v.userId), [guest.state.meId])
+})
+
+test('Deleting the only server stays effective after restart and voids its invitation', async t => {
+  const context = await fixture(t)
+  const owner = await context.client()
+  const [{ id, invite }] = owner.state.servers
+  const channelId = owner.state.channels.find(c => c.type === 'text').id
+  await owner.sendOk('send', { channelId, text: 'Remove this with the server' })
+  assert.equal((await owner.sendOk('deleteServer', { id })).channelId, null)
+  await context.restart()
+  const resumed = await context.client(owner.cookie)
+  assert.deepEqual(resumed.state.users.map(u => u.id), [owner.state.meId])
+  assert.deepEqual(resumed.state.servers, [])
+  assert.deepEqual(resumed.state.channels, [])
+  assert.deepEqual(resumed.state.messages, [])
+  await resumed.reject('join', { invite })
+  const attempt = await context.auth('register', {
+    invite, username: 'invited', password: randomBytes(24).toString('base64url')
+  })
+  assert.equal(attempt.status, 403)
+  const next = await resumed.sendOk('createServer', { name: 'New group' })
+  assert.notEqual(next.id, id)
+  assert.deepEqual(resumed.state.servers.map(s => s.id), [next.id])
+  assert.notEqual(resumed.state.servers[0].invite, invite)
 })
 
 async function waitFor(socket, condition) {
@@ -126,8 +146,9 @@ test('Two users share only the servers they join and keep data after restart', a
   assert.equal(first.state.meId, 'me')
   assert.notEqual(first.state.meId, second.state.meId)
   assert.equal(second.state.messages.length, 0)
-  await second.reject('send', { channelId: 'thread', text: 'uninvited' })
-  await second.reject('createChannel', { serverId: 'main', type: 'text', name: 'restricted' })
+  const mainId = first.state.servers[0].id
+  const sharedText = first.state.channels.find(c => c.type === 'text').id
+  await second.reject('createChannel', { serverId: mainId, type: 'text', name: 'restricted' })
   await second.sendOk('profile', { name: 'Mia', status: 'idle', avatar: '/art/16.webp', bio: 'Hello!' })
   await second.reject('profile', { name: ' ', avatar: '/invalid' })
   const { id, channelId } = await first.sendOk('createServer', { name: 'Cozy Gaming' })
@@ -146,7 +167,7 @@ test('Two users share only the servers they join and keep data after restart', a
   const b = await second.sendOk('send', { channelId, replyTo: a.id, text: 'Hi' })
   await second.reject('edit', { id: a.id, text: 'oops' })
   await second.reject('delete', { id: a.id })
-  await second.reject('send', { channelId: 'public', text: 'oops', replyTo: a.id })
+  await second.reject('send', { channelId: sharedText, text: 'oops', replyTo: a.id })
   await second.sendOk('edit', { id: b.id, text: 'Hi!' })
   await second.sendOk('pin', { id: a.id })
   await second.sendOk('react', { id: a.id, emoji: '🐈' })
@@ -183,23 +204,25 @@ test('DM history, typing and voice signaling are scoped to participants', async 
   await a.sendOk('typing', { channelId: id, active: true })
   assert.deepEqual((await typing)[0], { channelId: id, userId: a.state.meId, active: true })
   const privateMessage = await b.sendOk('send', { channelId: id, text: 'DM' })
+  await c.reject('send', { channelId: id, text: 'uninvited' })
   await c.reject('typing', { channelId: id, active: true })
   await c.reject('react', { id: privateMessage.id, emoji: '❤️' })
   await c.sendOk('profile', { name: 'Third' })
   assert.ok(!c.state.channels.some(channel => channel.id === id))
   assert.ok(!c.state.messages.some(m => m.id === privateMessage.id))
-  const joined = await a.sendOk('voice', { channelId: 'lobby' })
+  const channelId = a.state.channels.find(c => c.type === 'voice').id
+  const joined = await a.sendOk('voice', { channelId })
   const initialJoin = a.state.voice[0].joinId
   assert.equal(joined.joinId, initialJoin)
-  await a.sendOk('voice', { channelId: 'lobby', speaking: true })
+  await a.sendOk('voice', { channelId, speaking: true })
   assert.equal(a.state.voice[0].joinId, initialJoin)
   await a.sendOk('voice', { channelId: null })
-  await a.sendOk('voice', { channelId: 'lobby' })
+  await a.sendOk('voice', { channelId })
   assert.notEqual(a.state.voice[0].joinId, initialJoin)
   const sameUser = await client(a.cookie)
-  await sameUser.reject('voice', { channelId: 'lobby' })
+  await sameUser.reject('voice', { channelId })
   await a.reject('signal', { to, data: { offer: 'test' } })
-  await b.sendOk('voice', { channelId: 'lobby', muted: true, sharing: true })
+  await b.sendOk('voice', { channelId, muted: true, sharing: true })
   await c.reject('signal', { to, data: {} })
   const signal = once(b, 'signal', { signal: AbortSignal.timeout(3000) })
   await a.sendOk('signal', { to, data: { offer: 'test' } })
@@ -228,14 +251,15 @@ test('Uploads retain canonical metadata and unknown media is download-only', asy
   assert.match(content.headers.get('Content-Disposition'), /^attachment/)
   assert.equal(await content.text(), '<script>test</script>')
   await a.reject('profile', { avatar: attachment.url })
-  await b.reject('send', { channelId: 'public', attachments: [attachment] })
-  await a.sendOk('send', { channelId: 'public', attachments: [{ ...attachment, type: 'text/html' }] })
+  const channelId = a.state.channels.find(c => c.type === 'text').id
+  await b.reject('send', { channelId, attachments: [attachment] })
+  await a.sendOk('send', { channelId, attachments: [{ ...attachment, type: 'text/html' }] })
   assert.deepEqual(a.state.messages.at(-1).attachments, [attachment])
   file.set('file', new Blob([Buffer.from('474946383961', 'hex')], { type: 'image/gif' }), 'test.gif')
   const image = await (await fetch(resource, { method: 'POST', headers, body: file })).json()
   assert.equal(image.type, 'image/gif')
   await a.sendOk('profile', { avatar: image.url })
-  const { id } = await a.sendOk('send', { channelId: 'public', attachments: [image] })
+  const { id } = await a.sendOk('send', { channelId, attachments: [image] })
   await a.sendOk('delete', { id })
   assert.equal((await fetch(context.url + image.url, { headers })).status, 200)
   await a.sendOk('profile', { avatar: '/art/7.webp' })
@@ -248,10 +272,11 @@ test('Server owners can edit and remove rooms without leaking access or orphanin
   const guest = await context.client()
   const guestId = guest.state.meId
   const cookie = owner.cookie
-  await owner.reject('deleteServer', { id: 'main' })
-  await owner.reject('leaveServer', { id: 'main' })
-  await owner.reject('deleteChannel', { id: 'public' })
-  await owner.reject('deleteChannel', { id: 'thread' })
+  const mainId = owner.state.servers[0].id
+  const mainText = owner.state.channels.find(c => c.type === 'text').id
+  await guest.reject('deleteServer', { id: mainId })
+  await owner.reject('leaveServer', { id: mainId })
+  await owner.reject('deleteChannel', { id: mainText })
 
   const { id, channelId } = await owner.sendOk('createServer', { name: 'Garden' })
   const locate = socket => socket.state.servers.find(server => server.id === id)
@@ -287,6 +312,7 @@ test('Server owners can edit and remove rooms without leaking access or orphanin
   const { id: other } = await owner.sendOk('createChannel', { serverId: id, name: 'plants', type: 'text' })
   await owner.sendOk('send', { channelId: other, attachments: [second, shared] })
   const { id: dm } = await owner.sendOk('dm', { userId: guestId })
+  await owner.reject('deleteChannel', { id: dm })
   await owner.sendOk('send', { channelId: dm, text: 'Keep this', attachments: [shared] })
   const removed = await owner.sendOk('deleteChannel', { id: channelId })
   assert.equal(removed.channelId, other)
@@ -300,7 +326,7 @@ test('Server owners can edit and remove rooms without leaking access or orphanin
   await owner.sendOk('voice', { channelId: voiceId })
   await guest.sendOk('voice', { channelId: voiceId })
   const left = await guest.sendOk('leaveServer', { id })
-  assert.equal(left.channelId, 'public')
+  assert.equal(left.channelId, mainText)
   assert.equal(locate(guest), undefined)
   assert.ok(!guest.state.messages.some(m => m.id === kept))
   assert.ok(guest.state.messages.some(m => m.channelId === dm))
@@ -322,7 +348,7 @@ test('Server owners can edit and remove rooms without leaking access or orphanin
   const { id: room } = await owner.sendOk('createChannel', { serverId: id, type: 'voice', name: 'Garden chat' })
   await guest.sendOk('voice', { channelId: room })
   await owner.sendOk('voice', { channelId: room })
-  assert.equal((await owner.sendOk('deleteServer', { id })).channelId, 'public')
+  assert.equal((await owner.sendOk('deleteServer', { id })).channelId, mainText)
   await waitFor(guest, state => state.servers.every(s => s.id !== id))
   assert.ok(!guest.state.channels.some(c => c.serverId === id))
   assert.ok(!guest.state.messages.some(m => m.channelId === other))
@@ -345,6 +371,8 @@ test('Server owners can edit and remove rooms without leaking access or orphanin
 test('Registration is limited to the invited server and revoked links stop working', async t => {
   const context = await fixture(t)
   const owner = await context.client()
+  const mainId = owner.state.servers[0].id
+  const mainText = owner.state.channels.find(c => c.type === 'text').id
   const { id } = await owner.sendOk('createServer', { name: 'A separate community' })
   const invite = () => owner.state.servers.find(s => s.id === id).invite
   const oldCode = invite()
@@ -353,7 +381,7 @@ test('Registration is limited to the invited server and revoked links stop worki
   assert.ok(!friend.state.servers[0].invite)
   assert.ok(friend.state.channels.every(c => c.serverId === id))
   assert.equal(friend.state.messages.length, 0)
-  await friend.reject('send', { channelId: 'public', text: 'uninvited' })
+  await friend.reject('send', { channelId: mainText, text: 'uninvited' })
   await friend.reject('rotateInvite', { id })
   await owner.sendOk('rotateInvite', { id })
   assert.notEqual(invite(), oldCode)
@@ -367,7 +395,7 @@ test('Registration is limited to the invited server and revoked links stop worki
   await friend.reject('join', { invite: oldCode })
   await friend.sendOk('join', { invite: invite() })
   const newFriend = await context.client()
-  await newFriend.sendOk('leaveServer', { id: 'main' })
+  await newFriend.sendOk('leaveServer', { id: mainId })
   assert.equal(newFriend.state.servers.length, 0)
 })
 

@@ -65,7 +65,6 @@ function AttachmentView({ file, onLoad }: { file: Attachment; onLoad: () => void
           src={file.url}
           alt={file.name}
           onLoad={onLoad}
-          className={file.url === '/art/biscuit.webp' ? 'biscuit' : ''}
         />
       </button>
     )
@@ -327,13 +326,13 @@ export function Conversation() {
               {dmUser ? <Avatar user={dmUser} size={68} /> : <Hash size={42} />}
               <h2>{dmUser ? dmUser.name : 'Welcome to #' + channel.name + '!'}</h2>
               <p>
-                {dmUser?.sample
-                  ? 'This is a sample profile. It won’t send replies.'
-                  : dmUser
-                    ? 'This is the start of your private conversation.'
-                    : channel.topic || 'This is the start of the channel.'}
+                {dmUser
+                  ? 'This is the start of your private conversation.'
+                  : channel.topic || (server?.invite && server.memberIds.length === 1
+                    ? 'You’re the only member. Share a private invite to start chatting with friends.'
+                    : 'This is the start of the channel.')}
               </p>
-              {!dmUser && server?.invite && <button onClick={() => show({ kind: 'invite' })}>Invite people</button>}
+              {!dmUser && server?.invite && <button onClick={() => show({ kind: 'invite' })}>Invite friends</button>}
             </div>
           )}
           {messages.map((m, i) => {

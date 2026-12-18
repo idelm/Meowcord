@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
+import { privateGroup } from './seed.mjs'
 
 class InputError extends Error {}
 const serverIcons = ['', 'cafe', 'game', 'studio', 'music', 'leaf']
@@ -28,7 +29,6 @@ function readInvite(input) {
 
 export function registerChat(io, store, discardUnused, auth, connectionInfo) {
   const { users, servers, channels, messages, uploads } = store
-  const starterId = servers.keys().next().value
   const registered = store.accounts
   const voice = new Map()
   const sockets = io.of('/').sockets
@@ -112,7 +112,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
         if (c.type === 'dm') for (const id of c.memberIds) peers.add(id)
       }
       socket.emit('state', {
-        meId, starterId, ...connectionInfo(),
+        meId, ...connectionInfo(),
         servers: visibleServers.map(s => s.ownerId === meId ? s : {...s, invite: undefined}),
         channels: visibleChannels,
         users: Array.from(users.values()).filter(u => peers.has(u.id)).map(u =>
@@ -224,18 +224,9 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
     })
 
     on('createServer', ({ name, icon }) => {
-      const id = randomUUID(), channelId = randomUUID()
-      const server = {
-        id, name: string(name, 64), ownerId: userId, memberIds: [userId],
-        icon: serverIcons.includes(icon) ? icon : '',
-        banner: '', invite: randomBytes(24).toString('base64url')
-      }
-      store.save(
-        ['servers', server],
-        ['channels', { id: channelId, serverId: id, name: 'general', type: 'text', category: 'Text Channels', topic: '' }],
-        ['channels', { id: randomUUID(), serverId: id, name: 'Lounge', type: 'voice', category: 'Voice Channels', topic: '' }]
-      )
-      return { id, channelId }
+      const entries = privateGroup(userId, string(name, 64), serverIcons.includes(icon) ? icon : '')
+      store.save(...entries)
+      return { id: entries[0][1].id, channelId: entries[1][1].id }
     })
 
     on('editServer', ({ id, name, icon }) => {
@@ -253,7 +244,6 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
 
     on('deleteServer', ({ id }) => {
       owner(id)
-      check(id !== starterId, 'The starter server cannot be deleted.')
       const channelId = nextText(userId, id)
       const ids = new Set(Array.from(channels.values()).filter(c => c.serverId === id).map(c => c.id))
       removeChannels(ids, id)

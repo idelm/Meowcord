@@ -42,8 +42,15 @@
 }
 .welcome button {
   font-size: 14px;
-  color: var(--accent);
-  margin-top: 12px;
+  font-weight: 660;
+  color: #352033;
+  background: var(--accent);
+  border-radius: 9px;
+  padding: 10px 15px;
+  margin-top: 16px;
+}
+.welcome button:hover {
+  background: #ffb9d5;
 }
 .day {
   display: flex;
@@ -167,10 +174,6 @@
   max-width: 100%;
   max-height: 350px;
   object-fit: contain;
-}
-.photo img.biscuit {
-  width: clamp(390px, 51vh, 550px);
-  aspect-ratio: 2;
 }
 .post video,
 .post audio {
@@ -516,9 +519,6 @@
   .write {
     min-height: 52px;
     padding: 7px 10px;
-  }
-  .photo img.biscuit {
-    width: clamp(350px, 51vh, 445px);
   }
   .photo,
   .reactions {

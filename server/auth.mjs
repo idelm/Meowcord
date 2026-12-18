@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import express from 'express'
+import { privateGroup } from './seed.mjs'
 
 const derive = promisify(scrypt)
 const scryptParams = { N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024 }
@@ -214,11 +215,13 @@ export function registerAuth(app, store, {
     requireInput(!store.accountByName(username), 'That username is already in use.', 409)
     const avatar = [14, 15, 16, 11][store.accounts.size - 1] ?? ((store.accounts.size + 3) % 16 + 1)
     const user = {
-      color: '#91c9fa', status: 'online', avatar: '/art/' + avatar + '.webp',
+      color: first ? '#ffa3c7' : '#91c9fa', status: 'online', avatar: '/art/' + (first ? 1 : avatar) + '.webp',
       ...store.users.get(id), id, username, name, bio: '', activity: ''
     }
     const changes = [['users', user], ['accounts', account]]
-    if (!first) {
+    if (first) {
+      changes.push(...privateGroup(id))
+    } else {
       const server = invitation(code)
       changes.push(['servers', { ...server, memberIds: [...server.memberIds, id] }])
     }

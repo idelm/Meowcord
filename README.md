@@ -4,7 +4,7 @@ A self-hosted group chat with voice rooms, screen sharing, GIFs and a soft spot 
 
 [Download the Windows launcher](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord.exe) · [Download the Windows x64 host](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord-Host-Windows-x64.zip) · [All releases](https://github.com/idelm/Meowcord/releases)
 
-![Two friends chatting in the Cat Café with the GIF picker open](docs/preview.png)
+![Friends channel and GIF picker on a test host](docs/preview.png)
 
 ## Invite friends
 
@@ -13,7 +13,9 @@ A self-hosted group chat with voice rooms, screen sharing, GIFs and a soft spot 
 3. Click your server banner and choose **Invite people**. Copy the HTTPS invitation and send it privately. A fresh address can take a minute or two to start working. Keep the host running while you chat.
 4. Friends can open the invitation in a browser or paste it into their standalone **Meowcord.exe**. Each friend chooses a username, display name and unique password, and saves their own recovery key.
 
-You can start from The Cat Café or use **+** to create a server. The starter community contains fictional profiles and conversations. Hide these in settings. New invitees start with sample conversations hidden.
+Your account starts with a private **Friends** server, an empty **#general** channel and a **Lounge** voice room. Only people you invite can join. Choose **Invite friends** in the empty channel, or use **+** to create another server. You can rename or delete any server you own.
+
+Upgrading from 2.0.0 or 2.0.1 removes sample profiles, scripted posts and unused example communities. Servers with invited friends, custom rooms or real conversations stay in place. Your own messages to a retired sample profile stay private. If all five example communities were unused, copy a fresh invitation from Friends after the upgrade. Back up the entire data folder while the host is stopped before upgrading.
 
 The host panel can stop sharing, copy the sign-in address for existing members or shut down the server. Closing the panel leaves it running in the Windows notification area. Right-click the cat to quit. The Windows launcher uses Chrome or Edge in an app window where available. The executable is unsigned.
 

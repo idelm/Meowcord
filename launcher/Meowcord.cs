@@ -12,7 +12,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Meowcord")]
 [assembly: AssemblyProduct("Meowcord")]
 [assembly: AssemblyDescription("Meowcord desktop launcher")]
-[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyVersion("2.0.2.0")]
 
 internal static class Meowcord
 {
