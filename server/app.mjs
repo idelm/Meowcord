@@ -87,8 +87,7 @@ export function createApp({ dataDir, seed, host = '127.0.0.1', setupKey,
   const io = new Server(http, {
     serveClient: false,
     maxHttpBufferSize: 64 * 1024,
-    transports: ['websocket'],
-    allowRequest: (req, callback) => callback(null, allowed(req))
+    transports: ['polling', 'websocket']
   })
   // Remove files only after their final reference disappears. Unsent uploads
   // from abandoned drafts are collected at launch after a day of grace.
@@ -132,6 +131,31 @@ export function createApp({ dataDir, seed, host = '127.0.0.1', setupKey,
         if (socket.data.sessionId === id) socket.disconnect(true)
       }
     }
+  })
+  // Engine.IO handles these requests outside Express. Its allowRequest hook
+  // only sees initial handshakes, so check every poll, POST and upgrade here.
+  io.engine.use((req, res, next) => {
+    const { sid, transport, j } = req._query
+    const site = req.headers['sec-fetch-site']
+    if (!allowed(req) || j !== undefined || (site && site !== 'same-origin')) {
+      return next(new Error('Invalid transport origin or format.'))
+    }
+    // Direct WebSockets get the usual sign-in error in registerChat. For
+    // polling, each follow-up request must belong to the original login.
+    if (transport === 'polling' || sid) {
+      const session = auth.session(req)
+      if (!session) return next(new Error('Sign in required.'))
+      if (sid) {
+        const initial = Object.hasOwn(io.engine.clients, sid) && io.engine.clients[sid].request
+        if (!initial || initial.headers.host !== req.headers.host || auth.session(initial)?.id !== session.id) {
+          return next(new Error('Invalid transport session.'))
+        }
+      }
+    }
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    next()
   })
   const { broadcast, canSeeFile } = registerChat(io, store, discardUnused, auth,
     () => ({publicUrl, iceServers: publicUrl ? iceServers : []}))
@@ -200,10 +224,11 @@ export function createApp({ dataDir, seed, host = '127.0.0.1', setupKey,
     setPublicUrl(value) {
       const next = parseOrigin(value)
       if (next === publicUrl) return
+      // The initial polling request's TCP socket can already have closed by
+      // the time sharing changes. Identify the old public connections first.
+      const remote = [...io.of('/').sockets.values()].filter(s => isSecure(s.request))
       publicUrl = next
-      for (const socket of io.of('/').sockets.values()) {
-        if (!allowed(socket.request)) socket.disconnect(true)
-      }
+      for (const socket of remote) socket.disconnect(true)
       broadcast()
     },
     listen(port) {

@@ -15,11 +15,17 @@ A self-hosted group chat with voice rooms, screen sharing, GIFs and a soft spot 
 
 Your account starts with a private **Friends** server, an empty **#general** channel and a **Lounge** voice room. Only people you invite can join. Choose **Invite friends** in the empty channel, or use **+** to create another server. You can rename or delete any server you own.
 
-Upgrading from 2.0.0 or 2.0.1 removes sample profiles, scripted posts and unused example communities. Servers with invited friends, custom rooms or real conversations stay in place. Your own messages to a retired sample profile stay private. If all five example communities were unused, copy a fresh invitation from Friends after the upgrade. Back up the entire data folder while the host is stopped before upgrading.
-
 The host panel can stop sharing, copy the sign-in address for existing members or shut down the server. Closing the panel leaves it running in the Windows notification area. Right-click the cat to quit. The Windows launcher uses Chrome or Edge in an app window where available. The executable is unsigned.
 
-**Hosting is temporary by default.** The [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) gives your PC a new public address each time sharing starts. Share the new address with returning members and send new members an updated invitation. They can sign in with the same accounts if you keep the same host data. For a permanent address, see [Always-on hosting](#always-on-hosting).
+**Hosting is temporary by default.** The [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) gives your PC a new public address each time sharing starts. Share the new address with returning members and send new members an updated invitation. They can sign in with the same accounts if you keep the same host data. To keep one address, [use your own domain on Windows](launcher/README.md#use-your-own-domain) or set up [always-on hosting](#always-on-hosting).
+
+**If chat disconnects**, Meowcord retries automatically. Choose **Retry now** to reconnect sooner. Chat can continue over HTTP polling if the network blocks WebSockets. If everyone loses access, check the host panel. When it says **Link not responding**, choose **Restart sharing**. A Quick Tunnel gets a new address. A named tunnel keeps its address.
+
+## Upgrade the Windows host
+
+Quit Meowcord from the notification area and back up the entire **data** folder privately. Extract the full 2.0.3 host ZIP to a new folder. Copy **data** beside the new **Meowcord.exe** before launching it. This preserves accounts, chats, uploads and any named tunnel settings. Friends can refresh the page and sign in again if the address changed.
+
+Upgrading from 2.0.0 or 2.0.1 removes sample profiles, scripted posts and unused example communities. Servers with invited friends, custom rooms or real conversations stay in place. Your own messages to a retired sample profile stay private. If all five example communities were unused, copy a fresh invitation from Friends after the upgrade.
 
 ## Send GIFs and links
 

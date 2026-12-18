@@ -17,6 +17,8 @@ internal sealed class DesktopHost : IDisposable
     private QuickTunnel tunnel;
     private string setupKey;
     private volatile bool busyPort;
+    internal enum Reachability { Checking, Online, Unreachable }
+    internal volatile Reachability Link;
 
     internal static bool Installed
     {
@@ -53,6 +55,9 @@ internal sealed class DesktopHost : IDisposable
         info.EnvironmentVariables["MEOWCORD_DESKTOP"] = "1";
         info.EnvironmentVariables["MEOWCORD_SETUP_KEY"] = setupKey;
         info.EnvironmentVariables.Remove("MEOWCORD_PUBLIC_URL");
+        info.EnvironmentVariables.Remove("MEOWCORD_NAMED_ORIGIN");
+        try { info.EnvironmentVariables["MEOWCORD_NAMED_ORIGIN"] = QuickTunnel.NamedOrigin; }
+        catch (Exception) { /* Allow local startup even if named hosting is misconfigured. */ }
         try { server = Process.Start(info); }
         catch (Win32Exception)
         {
@@ -60,6 +65,9 @@ internal sealed class DesktopHost : IDisposable
         }
         server.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) {
             if (e.Data == "MEOWCORD_READY") ready.Set();
+            if (e.Data == "MEOWCORD_LINK_CHECKING") Link = Reachability.Checking;
+            if (e.Data == "MEOWCORD_LINK_OK") Link = Reachability.Online;
+            if (e.Data == "MEOWCORD_LINK_FAILED") Link = Reachability.Unreachable;
             if (e.Data == "MEOWCORD_ORIGIN_SET" || e.Data == "MEOWCORD_ORIGIN_REJECTED") originChanged.Set();
         };
         // Discard diagnostics by default. Never persist startup tokens or addresses.

@@ -16,3 +16,7 @@ uploads*/
 .DS_Store
 *.bak
 release/
+**/.cloudflared/
+**/credentials.json
+**/hostname.txt
+**/route.yml

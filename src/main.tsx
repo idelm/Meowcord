@@ -2,18 +2,94 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/nunito'
 import '@fontsource-variable/inter'
+import { RefreshCw, WifiOff } from 'lucide-react'
 import { Context, socket, peer, type Overlay, type Snapshot, type AppState, type User } from './model'
 import { useVoice } from './voice'
 import { Navigation, Header, Members } from './Navigation'
 import { Conversation } from './Conversation'
 import { Dialogs } from './Dialogs'
-import { AccountGate, useAccount } from './accounts'
+import { AccountGate, checkSession, useAccount } from './accounts'
 import './style.css'
+
+function ConnectionNotice({initial = false}: {initial?: boolean}) {
+  const {account, reset} = useAccount()
+  const [visible, reveal] = useState(false)
+  const [delayed, explain] = useState(false)
+  const [retrying, busy] = useState(false)
+  const lastRetry = useRef(0)
+  const cooldown = useRef<number>(undefined)
+  const retry = useCallback(() => {
+    if (Date.now() - lastRetry.current < 2000) return
+    lastRetry.current = Date.now()
+    busy(true)
+    clearTimeout(cooldown.current)
+    cooldown.current = window.setTimeout(() => busy(false), 2000)
+    // Replace the pending backoff or stuck handshake, keeping the chat
+    // mounted so drafts, attachments and the selected conversation survive.
+    socket.disconnect().connect()
+  }, [])
+
+  useEffect(() => {
+    const started = Date.now()
+    const showTimer = window.setTimeout(() => reveal(true), initial ? 3000 : 650)
+    const tipTimer = window.setTimeout(() => explain(true), 10000)
+    let disposed = false
+    let probe: number
+    async function check() {
+      if (disposed) return
+      if (!document.hidden && !socket.connected) {
+        // An expired cookie can be rejected before a Socket.IO error arrives.
+        // Only a valid session response can confirm a change of account.
+        try {
+          const session = await checkSession()
+          if (disposed || socket.connected) return
+          if (session.account?.id !== account.id) return reset()
+          if (!socket.active) socket.connect()
+        } catch {
+          // An unreachable tunnel must not sign anyone out.
+        }
+      }
+      if (!disposed) probe = window.setTimeout(check, 20000)
+    }
+    probe = window.setTimeout(check, 5000)
+    const resume = () => {
+      if (!document.hidden && !socket.connected && Date.now() - started > 2000) retry()
+    }
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('online', resume)
+    return () => {
+      disposed = true
+      clearTimeout(showTimer)
+      clearTimeout(tipTimer)
+      clearTimeout(cooldown.current)
+      clearTimeout(probe)
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('online', resume)
+    }
+  }, [account.id, initial, reset, retry])
+
+  if (!visible) return initial ? <span role="status">Opening Meowcord…</span> : null
+  return (
+    <div className={'connection-notice' + (initial ? '' : ' connection-banner')}>
+      <WifiOff size={19} aria-hidden="true" />
+      <div role="status">
+        <strong>{initial ? 'Connecting to Meowcord…' : 'Reconnecting to Meowcord…'}</strong>
+        {delayed && <p>{location.protocol === 'https:'
+          ? 'Check your connection or ask the host for the current server address.'
+          : 'Check that the Meowcord host is running on this PC.'}</p>}
+      </div>
+      <button type="button" disabled={retrying} onClick={retry}>
+        <RefreshCw size={15} aria-hidden="true" />
+        {retrying ? 'Retrying…' : 'Retry now'}
+      </button>
+    </div>
+  )
+}
 
 function App() {
   const {account,reset}=useAccount()
   const pref='meowcord-v2:'+account.id+':'
-  const pending = useRef(new URLSearchParams(location.search).get('invite'))
+  const pending = useRef(new URLSearchParams(location.hash.slice(1)).get('invite'))
   const [data, setData] = useState<Snapshot>()
   const [showPreviews,updatePreviews]=useState(localStorage[pref+'previews']!=='hide')
   function setPreviews(value:boolean){
@@ -39,7 +115,7 @@ function App() {
   const voice = useVoice({ socket, userId: data?.meId, members: data?.voice, iceServers:data?.iceServers, onError: notify })
 
   useEffect(() => {
-    if (location.search) history.replaceState({}, '', location.pathname)
+    if (location.search || location.hash) history.replaceState({}, '', location.pathname)
     socket.on('state', (s: Snapshot) => {
       if (s.meId!==account.id) return reset()
       setData(s)
@@ -60,7 +136,7 @@ function App() {
     })
     socket.on('connect_error', error => {
       if(error.message==='Sign in required.')reset()
-      else notify('Can’t reach Meowcord. Retrying…')
+      else onlineSet(false)
     })
     socket.connect()
     return () => {
@@ -152,8 +228,8 @@ function App() {
   if (!data || !channel)
     return (
       <main className="loading">
-        <img src="/meowcord.svg" width="82" />
-        {toast || 'Opening Meowcord…'}
+        <img src="/meowcord.svg" width="82" alt="" />
+        <ConnectionNotice initial />
       </main>
     )
   const server = data.servers.find((s) => s.id === channel.serverId)
@@ -248,7 +324,7 @@ function App() {
         )}
       </div>}
       {overlay && <Dialogs toast={toast} key={overlay.kind} />}
-      {!online && <div className="offline">Reconnecting to Meowcord…</div>}
+      {!online && <ConnectionNotice />}
       {toast && !overlay && (
         <div className="toast" role="status">
           {toast}

@@ -5,6 +5,8 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
+using System.Collections.Generic;
 using Microsoft.Win32.SafeHandles;
 
 internal sealed class QuickTunnel : IDisposable
@@ -12,6 +14,50 @@ internal sealed class QuickTunnel : IDisposable
     private static readonly string Executable = Path.Combine(Meowcord.Folder, "runtime", "cloudflared.exe");
     private const string ConnectorHash = "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264";
     internal static bool Installed { get { return File.Exists(Executable); } }
+    // Settings are deliberately scoped to this data folder. A named tunnel
+    // uses only its own connector credential, never an account certificate.
+    private static string NamedFolder
+    {
+        get
+        {
+            string data = Environment.GetEnvironmentVariable("MEOWCORD_DATA");
+            if (String.IsNullOrWhiteSpace(data)) data = "data";
+            return Path.GetFullPath(Path.Combine(Meowcord.Folder, data, "tunnel"));
+        }
+    }
+    internal static string NamedOrigin
+    {
+        get
+        {
+            string file = Path.Combine(NamedFolder, "hostname.txt");
+            if (!File.Exists(file)) return "";
+            string name = File.ReadAllText(file).Trim().ToLowerInvariant(), origin;
+            if (Meowcord.Validate("https://" + name, out origin) == null || origin != "https://" + name || name.Contains(":"))
+                throw new Exception("Check hostname.txt in the tunnel folder. Use only the domain name.");
+            return origin;
+        }
+    }
+
+    private string ConfigureNamed(string address)
+    {
+        string folder = NamedFolder;
+        string cred = Path.Combine(folder, "credentials.json");
+        Guid id;
+        try
+        {
+            var details = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(cred));
+            if (!Guid.TryParse(details["TunnelID"] as string, out id)) throw new InvalidDataException();
+        }
+        catch { throw new Exception("Check credentials.json for the named tunnel in your data folder."); }
+        // Generate the only permitted route. Reject all other hostnames.
+        string config = "tunnel: " + id.ToString("D") + "\n" +
+            "credentials-file: credentials.json\n" +
+            "ingress:\n  - hostname: " + new Uri(address).Host + "\n    service: " + DesktopHost.Local.TrimEnd('/') +
+            "\n  - service: http_status:404\n";
+        File.WriteAllText(Path.Combine(folder, "route.yml"), config);
+        lock (sync) { origin = address; }
+        return "tunnel --no-autoupdate --config route.yml --protocol http2 run " + id.ToString("D");
+    }
     private readonly object sync = new object();
     private Process process;
     private SafeFileHandle job;
@@ -51,8 +97,10 @@ internal sealed class QuickTunnel : IDisposable
         if (ownServer.HasExited) throw new Exception("The local host stopped.");
         if (!VerifyConnector(Executable))
             throw new Exception("This cloudflared build does not match the host package. Extract the original ZIP again.");
-        var info = new ProcessStartInfo(Executable, "tunnel --no-autoupdate --url " + DesktopHost.Local) {
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Executable),
+        string named = NamedOrigin;
+        string args = named.Length == 0 ? "tunnel --no-autoupdate --protocol http2 --url " + DesktopHost.Local : ConfigureNamed(named);
+        var info = new ProcessStartInfo(Executable, args) {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = named.Length == 0 ? Path.GetDirectoryName(Executable) : NamedFolder,
             RedirectStandardError = true, RedirectStandardOutput = true
         };
         // Keep cloudflared isolated from account tokens and any named tunnel

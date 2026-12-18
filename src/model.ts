@@ -103,7 +103,11 @@ export const useApp = () => useContext(Context)
 export const socket = io({
   autoConnect: false,
   auth: { voiceUpdates: true },
-  transports: ['websocket'],
+  // Keep polling if the network blocks WebSocket upgrades. Start fresh on
+  // every reconnect, including after a formerly working socket goes down.
+  transports: ['polling', 'websocket'],
+  tryAllTransports: true,
+  timeout: 12000,
 })
 export const statuses = { online: 'Online', idle: 'Idle', dnd: 'Do not disturb', offline: 'Invisible' }
 export const peer = (c: Channel, me: string) => c.memberIds?.find((id) => id !== me) ||

@@ -40,16 +40,20 @@ async function request(action: Operation | 'session', body?: Record<string,strin
       method: body ? 'POST' : 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(action === 'session' ? 10000 : 30000),
       headers: body ? {'Content-Type':'application/json'} : {},
       body: body ? JSON.stringify(body) : undefined
     })
     result = await response.json()
   } catch {
-    throw Error('Can’t reach this Meowcord server. Check the address or ask the host if it’s online.')
+    throw Error('Can’t reach this Meowcord server. Check your connection or ask the host for the current address.')
   }
   if (!response.ok || !result.ok) throw Error(result.error || 'Please try again.')
   return result
+}
+
+export function checkSession() {
+  return request('session')
 }
 
 function SaveKey({account, recoveryKey, done}: {
@@ -102,6 +106,7 @@ export function AccountGate({children}: {children: (account:Account) => ReactNod
   const [insecure] = useState(()=>!window.isSecureContext)
   const version = useRef(0)
   const changing = useRef(false)
+  const failures = useRef(0)
   const events = useRef<BroadcastChannel | null>(null)
 
   const reset = useCallback(()=>{
@@ -110,11 +115,14 @@ export function AccountGate({children}: {children: (account:Account) => ReactNod
     if (changing.current || insecure) return
     const current = ++version.current
     setView({type:'loading'})
-    request('session').then(result=>{
+    checkSession().then(result=>{
       if(current!==version.current)return
+      failures.current = 0
       setView(result.account?{type:'authenticated',account:result.account}:{type:'access',setup:result.setupRequired})
     }).catch((err:Error)=>{
-      if(current===version.current)setView({type:'error',message:err.message})
+      if(current!==version.current)return
+      failures.current++
+      setView({type:'error',message:err.message})
     })
   },[insecure])
 
@@ -126,8 +134,10 @@ export function AccountGate({children}: {children: (account:Account) => ReactNod
     const invite = query.get('invite') || hash.get('invite') || ''
     const setupKey = hash.get('setup') || ''
     if(invite || setupKey)setEntry({invite,setupKey})
-    if(hash.has('setup') || hash.has('invite')){
-      history.replaceState({},'',location.pathname+(invite?'?invite='+encodeURIComponent(invite):''))
+    // Retain the invitation through a refresh without sending it to the
+    // reverse proxy in a GET query. The app consumes it after sign-in.
+    if(hash.has('setup') || hash.has('invite') || query.has('invite')){
+      history.replaceState({},'',location.pathname+(invite?'#invite='+encodeURIComponent(invite):''))
     }
     if('BroadcastChannel' in window){
       events.current = new BroadcastChannel('meowcord-sessions')
@@ -139,6 +149,26 @@ export function AccountGate({children}: {children: (account:Account) => ReactNod
       events.current?.close()
     }
   },[reset])
+
+  // Only repeat a session lookup. Never replay credentials or mutations.
+  useEffect(()=>{
+    if(view.type!=='error')return
+    let requested=false
+    const retry=()=>{
+      if(document.hidden || requested)return
+      requested=true
+      reset()
+    }
+    const delay=Math.min(30000, 5000 * 2 ** Math.min(3,failures.current-1))
+    const timer=window.setTimeout(retry,delay)
+    document.addEventListener('visibilitychange',retry)
+    window.addEventListener('online',retry)
+    return ()=>{
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange',retry)
+      window.removeEventListener('online',retry)
+    }
+  },[view,reset])
 
   useEffect(()=>{
     if(view.type==='authenticated') return
@@ -179,7 +209,7 @@ export function AccountGate({children}: {children: (account:Account) => ReactNod
           <div role="status" className="account-loading">Opening Meowcord…</div>
         :view.type==='error'?<>
           <h1>Connection interrupted</h1>
-          <p className="account-caption" role="alert">{view.message}</p>
+          <p className="account-caption" role="alert">{view.message} Meowcord will retry automatically.</p>
           <button className="account-primary" onClick={reset}><RefreshCw size={16}/>Try again</button>
         </>:view.type==='save'?
           <SaveKey {...view} done={()=>setView({type:'authenticated',account:view.account})}/>

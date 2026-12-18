@@ -23,6 +23,7 @@ internal sealed class Launcher : Form
     private NotifyIcon tray;
     private readonly System.Windows.Forms.Timer monitor = new System.Windows.Forms.Timer { Interval = 1200 };
     private bool exitAfterWork;
+    private DesktopHost.Reachability displayed;
 
     internal Launcher()
     {
@@ -106,6 +107,15 @@ internal sealed class Launcher : Form
             if (view == View.Join) ShowView(View.Host);
             else if (view == View.Host) StartHost(false);
             else if (host.Public.Length == 0) ChangeSharing(true);
+            else if (displayed == DesktopHost.Reachability.Unreachable)
+            {
+                string question = host.Public.EndsWith(".trycloudflare.com", StringComparison.OrdinalIgnoreCase)
+                    ? "Restart sharing? Friends will need a new address. Accounts and chats will stay on this PC."
+                    : "Restart the public connection? Friends may disconnect briefly. The sign-in address will stay the same.";
+                if (MessageBox.Show(this, question,
+                    "Restart internet sharing", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    ChangeSharing(true, true);
+            }
             else CopyOrigin();
         };
         more.Click += delegate {
@@ -118,6 +128,13 @@ internal sealed class Launcher : Form
             if (host == null || pending != null) return;
             if (!host.Running) { QuitHost("The server closed. Start it again to reconnect."); return; }
             if (host.LostConnection) ChangeSharing(false);
+            else if (host.Public.Length != 0 && displayed != host.Link)
+            {
+                ShowView(View.Running);
+                UpdateTray();
+                if (displayed == DesktopHost.Reachability.Unreachable && tray != null)
+                    tray.ShowBalloonTip(6000, "Meowcord", "The public link stopped responding. Open host controls to restart sharing.", ToolTipIcon.Warning);
+            }
         };
         ResumeLayout(true);
         ShowView(View.Join);
@@ -145,6 +162,10 @@ internal sealed class Launcher : Form
 
     private void ShowView(View value)
     {
+        string fixedOrigin;
+        try { fixedOrigin = QuickTunnel.NamedOrigin; }
+        catch (Exception) { fixedOrigin = ""; }
+        bool permanent = fixedOrigin.Length != 0;
         view = value;
         field.Visible = value != View.Host;
         caption.Visible = value != View.Host;
@@ -173,12 +194,12 @@ internal sealed class Launcher : Form
                 title.Text = "Host your own server";
                 detail.Text = "Your account and chats stay on this PC. Keep it awake and connected while your friends are online.";
                 caption.Visible = true;
-                caption.Text = "TEMPORARY INTERNET ACCESS";
+                caption.Text = permanent ? "PERMANENT SERVER ADDRESS" : "TEMPORARY INTERNET ACCESS";
                 field.Visible = true;
                 address.ReadOnly = true;
-                address.Text = "Cloudflare Quick Tunnel  ·  New HTTPS link each start";
+                address.Text = permanent ? fixedOrigin : "Cloudflare Quick Tunnel  ·  New HTTPS link each start";
                 notice.Text = QuickTunnel.Installed
-                    ? "The sign-in page is public. Friends need a private invite to create an account. For short sessions only."
+                    ? (permanent ? "This address stays the same when you restart. Friends need a private invite to create an account." : "The sign-in page is public. Friends need a private invite to create an account. For short sessions only.")
                     : "To host online, extract the full Windows host ZIP including cloudflared.exe.";
                 primary.Text = "Start internet host";
                 primary.Enabled = QuickTunnel.Installed;
@@ -191,14 +212,31 @@ internal sealed class Launcher : Form
                 title.Text = online ? "Internet sharing is on" : "Local server running";
                 detail.Text = online
                     ? "Choose Invite people in your server menu. A new address can take a minute or two to work. Retry the same link."
-                    : "Only this PC can connect. You can enable a temporary Cloudflare address below to invite friends.";
-                caption.Text = online ? "SIGN-IN ADDRESS  ·  CHANGES EACH START" : "LOCAL ADDRESS";
+                    : "Only this PC can connect. Start internet sharing to invite friends.";
+                caption.Text = online ? (permanent ? "PERMANENT SIGN-IN ADDRESS" : "SIGN-IN ADDRESS  ·  CHANGES EACH START") : "LOCAL ADDRESS";
                 address.Text = online ? host.Public : DesktopHost.Local;
                 notice.Text = "Close this panel to keep hosting. Right-click the cat in the notification area to quit.";
                 primary.Text = "Open Meowcord";
                 secondary.Text = online ? "Copy address" : "Start internet sharing";
                 secondary.Enabled = online || QuickTunnel.Installed;
                 more.Text = online ? "Stop sharing" : "Stop server";
+                displayed = host.Link;
+                if (online && displayed == DesktopHost.Reachability.Checking)
+                {
+                    title.Text = "Checking public link";
+                    detail.Text = "Your local chat is ready. Checking the public address can take up to two minutes.";
+                    notice.Text = "Wait for the check to finish before inviting friends.";
+                }
+                if (online && displayed == DesktopHost.Reachability.Unreachable)
+                {
+                    title.Text = "Link not responding";
+                    detail.Text = "Your local chat is running. Two public checks failed. We’ll keep trying this address.";
+                    notice.ForeColor = Red;
+                    notice.Text = permanent ? "If friends can’t connect, restart sharing or check the domain in Cloudflare." : "If friends can’t connect, restart sharing and send them the new address.";
+                    secondary.Text = "Restart sharing";
+                }
+                if (online && displayed == DesktopHost.Reachability.Online)
+                    detail.Text = "Public link verified. Open your server menu and choose Invite people to invite new members.";
                 ActiveControl = primary;
                 break;
         }
@@ -278,7 +316,7 @@ internal sealed class Launcher : Form
         OpenOwner();
     }
 
-    private async void ChangeSharing(bool enable)
+    private async void ChangeSharing(bool enable, bool restart = false)
     {
         bool failed = host.LostConnection;
         BeginWork(enable ? "Connecting through Cloudflare. Close this window to cancel." : "Stopping the public address...");
@@ -286,6 +324,8 @@ internal sealed class Launcher : Form
         try
         {
             await Task.Run(() => {
+                if (restart) host.Unshare();
+                pending.Token.ThrowIfCancellationRequested();
                 if (enable) host.Share(pending.Token);
                 else host.Unshare();
             });
@@ -295,8 +335,7 @@ internal sealed class Launcher : Form
         ShowView(View.Running);
         UpdateTray();
         if (error != null) Message(error, true);
-        else if (failed) { Restore(); Message("The public connection closed. Start sharing again to get a new link.", true); }
-        else if (enable) Message("Sharing is on. Use Invite people inside Meowcord to invite new members.", false);
+        else if (failed) { Restore(); Message("The public connection closed. Start sharing again to reconnect.", true); }
     }
 
     private void CopyOrigin()
@@ -329,7 +368,7 @@ internal sealed class Launcher : Form
 
     private void UpdateTray()
     {
-        tray.Text = host.Public.Length == 0 ? "Meowcord | Local server" : "Meowcord | Internet sharing on";
+        tray.Text = host.Public.Length == 0 ? "Meowcord | Local server" : "Meowcord | " + title.Text;
         tray.ContextMenuStrip.Items[2].Enabled = host.Public.Length != 0;
     }
 
