@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react'
 import { io } from 'socket.io-client'
 import type { Voice } from './voice'
+import type { ServerAccess, ChannelAccess } from './permissions'
+import { safePreview } from './messaging/text'
 
 export type User = {
   id: string
@@ -12,16 +14,17 @@ export type User = {
   activity: string
   bio: string
 }
-export type Server = {
+export type Server = ServerAccess & {
   id: string
   name: string
   memberIds: string[]
   ownerId: string
   icon: string
   banner: string
+  emojis?: import('./custom').ServerEmoji[]
   invite?: string
 }
-export type Channel = {
+export type Channel = ChannelAccess & {
   id: string
   serverId: string | null
   name: string
@@ -29,6 +32,13 @@ export type Channel = {
   type: 'text' | 'voice' | 'dm'
   category: string
   memberIds?: string[]
+  group?: boolean
+  parentId?: string
+  forum?: boolean
+  archived?: boolean
+  sourceId?: string
+  createdAt?: number
+  ownerId?: string
 }
 export type Attachment = { url: string; name: string; type: string; size: number }
 export type Message = {
@@ -41,6 +51,7 @@ export type Message = {
   editedAt?: number
   reactions: Record<string, string[]>
   pinned: boolean
+  poll?: import('./messaging/Polls').Poll
   attachments: Attachment[]
 }
 export type VoiceMember = {
@@ -50,12 +61,16 @@ export type VoiceMember = {
   deafened: boolean
   speaking: boolean
   sharing: boolean
+  camera?: boolean
+  joinId?: string
+  joinedAt?: number
   socketId: string
 }
 export type Snapshot = {
   meId: string
   publicUrl: string
   iceServers: RTCIceServer[]
+  relationships: {userId:string; status:'friend'|'incoming'|'outgoing'|'blocked'}[]
   users: User[]
   servers: Server[]
   channels: Channel[]
@@ -63,6 +78,9 @@ export type Snapshot = {
   voice: VoiceMember[]
 }
 export type Overlay =
+  | { kind:'threads' }
+  | { kind:'threadForm'; sourceId?:string }
+  | { kind: 'friends'|'newGroup'|'groupSettings'|'permissions' }
   | { kind: 'profile'; user: User }
   | { kind: 'channel'; channel?: Channel; category?: string; voice?: boolean }
   | { kind: 'photo'; file: Attachment }
@@ -82,6 +100,8 @@ export type AppState = {
   messages: Message[]
   members: User[]
   dmUser?: User
+  canPost: boolean
+  canManageMessages: boolean
   voice: Voice
   overlay: Overlay | null
   show: (m: Overlay | null) => void
@@ -110,9 +130,9 @@ export const socket = io({
   timeout: 12000,
 })
 export const statuses = { online: 'Online', idle: 'Idle', dnd: 'Do not disturb', offline: 'Invisible' }
-export const peer = (c: Channel, me: string) => c.memberIds?.find((id) => id !== me) ||
+export const peer = (c: Channel, me: string) => c.group ? '' : c.memberIds?.find((id) => id !== me) ||
   (c.type === 'dm' && c.memberIds?.length === 1 && c.memberIds[0] === me ? me : '')
-export const preview = (m: Message) => m.text || m.attachments.map((a) => a.name).join(', ')
+export const preview = (m: Message) => safePreview(m.text) || m.attachments.map((a) => a.name).join(', ')
 export const shortTime = (time: number) =>
   new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 export const fullDate = (time: number) =>

@@ -2,13 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/nunito'
 import '@fontsource-variable/inter'
-import { RefreshCw, WifiOff } from 'lucide-react'
+import { Menu, RefreshCw, WifiOff } from 'lucide-react'
 import { Context, socket, peer, type Overlay, type Snapshot, type AppState, type User } from './model'
 import { useVoice } from './voice'
 import { Navigation, Header, Members } from './Navigation'
 import { Conversation } from './Conversation'
 import { Dialogs } from './Dialogs'
 import { AccountGate, checkSession, useAccount } from './accounts'
+import { Friends, groupName } from './social'
+import { canPost, hasPermission, useTimeoutExpiry } from './permissions'
+import { CallNotice } from './voice/CallNotice'
+import { Forum } from './topics'
+import { usePreferences } from './preferences'
+import { mentionsUser } from './messaging/text'
 import './style.css'
 
 function ConnectionNotice({initial = false}: {initial?: boolean}) {
@@ -89,7 +95,9 @@ function ConnectionNotice({initial = false}: {initial?: boolean}) {
 function App() {
   const {account,reset}=useAccount()
   const pref='meowcord-v2:'+account.id+':'
+  const {desktop,mentionsOnly} = usePreferences(account.id)
   const pending = useRef(new URLSearchParams(location.hash.slice(1)).get('invite'))
+  const pendingMessage = useRef(new URLSearchParams(location.hash.slice(1)).get('message'))
   const [data, setData] = useState<Snapshot>()
   const [showPreviews,updatePreviews]=useState(localStorage[pref+'previews']!=='hide')
   function setPreviews(value:boolean){
@@ -99,7 +107,14 @@ function App() {
   const [online, onlineSet] = useState(false)
   const [id, setId] = useState(localStorage.getItem(pref+'channel') || '')
   const [target, aim] = useState<string>()
-  const [overlay, show] = useState<Overlay | null>(null)
+  const [overlay, setOverlay] = useState<Overlay | null>(null)
+  function show(next: Overlay | null) {
+    if (next?.kind === 'friends') {
+      select('@friends')
+      return
+    }
+    setOverlay(next)
+  }
   const [toast, tell] = useState('')
   const toastTimeout = useRef<number>(undefined)
   const notify = useCallback((s: string) => {
@@ -120,6 +135,12 @@ function App() {
       if (s.meId!==account.id) return reset()
       setData(s)
       onlineSet(true)
+      if (pendingMessage.current) {
+        const target = s.messages.find(m=>m.id===pendingMessage.current)
+        pendingMessage.current=null
+        if (target) select(target.channelId,target.id)
+        else notify('Message unavailable. Check that you have access to this conversation.')
+      }
       if(pending.current){
         const invite=pending.current
         pending.current=null
@@ -144,6 +165,20 @@ function App() {
       socket.disconnect()
     }
   }, [notify,reset,account.id])
+
+  useEffect(()=>{
+    if (!data) return
+    const route=()=>{
+      const messageId=new URLSearchParams(location.hash.slice(1)).get('message')
+      if(!messageId)return
+      history.replaceState({},'',location.pathname)
+      const item=data.messages.find(m=>m.id===messageId)
+      if (item) select(item.channelId,item.id)
+      else notify('Message unavailable. Check that you have access to this conversation.')
+    }
+    window.addEventListener('hashchange',route)
+    return ()=>window.removeEventListener('hashchange',route)
+  },[data,notify])
 
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -177,21 +212,24 @@ function App() {
     })
   }, [])
   const lastServer = useRef<string | null>(null)
-  const channel =
+  const room = id === '@friends' ? undefined :
     data?.channels.find((c) => c.id === id && c.type !== 'voice') ||
     data?.channels.find((c) => c.serverId === lastServer.current && c.type === 'text') ||
     data?.channels.find((c) => c.serverId === data.servers[0]?.id && c.type === 'text') ||
-    data?.channels.find((c)=>c.type==='dm') ||
-    {id:'',name:'',type:'text' as const,category:'',topic:'',serverId:null,memberIds:[]}
-  const activeId = channel?.id
+    data?.channels.find((c)=>c.type==='dm')
+  const activeId = room?.id
+  const server = data?.servers.find(s => s.id === room?.serverId)
+  useTimeoutExpiry(server, account.id)
   useEffect(() => {
-    if (channel?.serverId) lastServer.current = channel.serverId
+    if (room?.serverId) lastServer.current = room.serverId
     if (activeId && activeId !== id) {
       localStorage[pref+'channel'] = activeId
       setId(activeId)
-      show((m) => (m?.kind === 'server' ? m : null))
+      setOverlay((m) => (m?.kind === 'server' ? m : null))
+    } else if (data && !activeId && id && id !== '@friends') {
+      select('@friends')
     }
-  }, [activeId, id, channel?.serverId])
+  }, [activeId, id, room?.serverId, !!data])
   const messages = data?.messages.filter((m) => m.channelId === activeId) || []
   const currentMessage = messages.at(-1)?.id
   useEffect(() => {
@@ -204,36 +242,51 @@ function App() {
     return () => document.removeEventListener('visibilitychange', mark)
   }, [activeId, currentMessage, read])
 
-  const lastMessage = useRef<string | undefined>(undefined)
+  const lastMessage = useRef<string | null | undefined>(undefined)
   useEffect(() => {
+    if(!data)return
     const latest = data?.messages.at(-1)
-    if (!latest || !data) return
+    const prev=lastMessage.current
+    lastMessage.current=latest?.id ?? null
+    if (!latest || prev===undefined || latest.id===prev) return
+    const myself = data.users.find(u=>u.id===data.meId)
+    const room = data.channels.find(c=>c.id===latest.channelId)
+    if (!myself || !room || myself.status==='dnd' ||
+        data.relationships.some(r=>r.userId===latest.authorId && r.status==='blocked')) return
+    const direct = room.type==='dm'
+    const mention = mentionsUser(latest.text,myself)
     if (
-      lastMessage.current !== latest.id &&
-      lastMessage.current &&
       latest.authorId !== data.meId &&
-      latest.channelId !== activeId &&
+      (latest.channelId !== activeId || document.hidden) &&
       !muted.includes(latest.channelId) &&
-      !overlay &&
+      (!mentionsOnly || direct || mention) &&
       Date.now() - latest.createdAt < 5000
     ) {
-      notify(
-        (data.users.find((u) => u.id === latest.authorId)?.name || 'Someone') +
-          ' sent a message · Check your inbox',
-      )
+      const title=(data.users.find((u) => u.id === latest.authorId)?.name || 'Someone') +
+        (mention ? ' mentioned you' : ' sent a message')
+      if(!overlay && !document.hidden) notify(title + ' · Check your inbox')
+      if(desktop && document.hidden){
+        try {
+          const alert=new Notification(title,{ icon:'/meowcord.svg',tag:pref+room.id,
+            body:direct ? 'Open Meowcord to read it.' : 'In #'+room.name })
+          alert.onclick=()=>{window.focus();select(room.id,latest.id);alert.close()}
+          window.setTimeout(()=>alert.close(),12000)
+        } catch { /* Some mobile browsers only support notifications from a service worker. */ }
+      }
     }
-    lastMessage.current = latest.id
   }, [data?.messages])
 
-  if (!data || !channel)
+  if (!data)
     return (
       <main className="loading">
         <img src="/meowcord.svg" width="82" alt="" />
         <ConnectionNotice initial />
       </main>
     )
-  const server = data.servers.find((s) => s.id === channel.serverId)
   const users = Object.fromEntries(data.users.map((u) => [u.id, u])) as Record<string, User>
+  const channel: AppState['channel'] = !room
+    ? {id:'',name:'Friends',type:'dm',category:'',topic:'',serverId:null,memberIds:[]}
+    : room.group ? {...room, name:groupName(room,users,data.meId)} : room
   const me = users[data.meId],
     dmUser = users[peer(channel, me.id)]
   const members = (server?.memberIds || channel.memberIds || []).map((id) => users[id]).filter(Boolean)
@@ -273,6 +326,9 @@ function App() {
     server,
     channel,
     dmUser,
+    canPost: !!room && !room.archived && canPost(server,room.parentId?data.channels.find(c=>c.id===room.parentId):channel,me.id) &&
+      !(dmUser && data.relationships.some(r => r.userId === dmUser.id && r.status === 'blocked')),
+    canManageMessages: hasPermission(server,me.id,'manageMessages'),
     messages,
     members,
     voice,
@@ -292,19 +348,17 @@ function App() {
   }
   const count = Object.values(unread).reduce((a, b) => a + b, 0)
   document.title = activeId
-    ? (count ? '(' + count + ') ' : '') + (dmUser?.name || '#' + channel.name) + ' · Meowcord'
-    : 'Meowcord'
+    ? (count ? '(' + count + ') ' : '') + (dmUser?.name || (channel.group ? '' : '#') + channel.name) + ' · Meowcord'
+    : 'Friends · Meowcord'
   return (
     <Context.Provider value={ctx}>
-      {!activeId?<main className="loading first-server">
-        <img src="/meowcord.svg" width="80" alt="" />
-        <h2>Welcome, @{account.username}</h2>
-        <p>Create a server to invite your friends or join one with a private invite.</p>
-        <button className="secondary" onClick={() => show({kind:'server'})}>Create or join a server</button>
-        <button className="secondary" onClick={() => show({kind:'settings'})}>User settings</button>
-      </main>:<div className={'shell' + (sidebar ? ' drawer-open' : '') + (right && server ? ' has-members' : '')}>
+      <div className={'shell' + (sidebar ? ' drawer-open' : '') + (right && (server || channel.group) ? ' has-members' : '')}>
         <Navigation close={() => openSidebar(false)} />
         <button className="nav-backdrop" aria-label="Close navigation" onClick={() => openSidebar(false)} />
+        {!activeId ? <>
+          <button className="icon mobile-nav friends-nav" aria-label="Show channels" onClick={()=>openSidebar(true)}><Menu/></button>
+          <Friends/>
+        </> : <>
         <Header
           openNav={() => openSidebar(true)}
           right={right}
@@ -316,14 +370,16 @@ function App() {
             }
           }}
         />
-        <Conversation key={channel.id} />
-        {right && server && (
+        {channel.forum ? <Forum key={channel.id}/> : <Conversation key={channel.id} />}
+        {right && (server || channel.group) && (
           <aside className="members-pane">
             <Members />
           </aside>
         )}
-      </div>}
-      {overlay && <Dialogs toast={toast} key={overlay.kind} />}
+        </>}
+      </div>
+      <CallNotice/>
+      {overlay && !(overlay.kind === 'manage' && !server) && <Dialogs toast={toast} key={overlay.kind} />}
       {!online && <ConnectionNotice />}
       {toast && !overlay && (
         <div className="toast" role="status">

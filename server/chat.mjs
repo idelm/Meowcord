@@ -1,5 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { privateGroup } from './seed.mjs'
+import { registerSocial, socialSnapshot, canDirect, canStartDirect } from './social.mjs'
+import { registerPermissions, publicServer, hasPermission, canView, canPost, withoutMember,
+  channelAccess, pruneVoice } from './permissions.mjs'
+import { registerPolls } from './polls.mjs'
+import { registerCustom } from './custom.mjs'
 
 class InputError extends Error {}
 const serverIcons = ['', 'cafe', 'game', 'studio', 'music', 'leaf']
@@ -34,14 +39,21 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
   const sockets = io.of('/').sockets
 
   function canRead(userId, channel) {
-    if (channel?.type === 'dm') return channel.memberIds.includes(userId)
-    return !!channel && servers.get(channel.serverId)?.memberIds.includes(userId)
+    if (channel?.parentId) {
+      const parent=channels.get(channel.parentId)
+      return !!parent && parent.serverId===channel.serverId && canView(servers.get(parent.serverId),parent,userId)
+    }
+    return canView(servers.get(channel?.serverId),channel,userId)
   }
 
   function canSeeFile(userId, url) {
     if (uploads.get(url)?.ownerId === userId) return true
+    for (const s of servers.values()) {
+      if (s.memberIds.includes(userId) && s.emojis?.some(e=>e.url===url)) return true
+    }
     const avatars = new Set([...users.values()].filter(u => u.avatar === url).map(u => u.id))
     if (avatars.size) {
+      if (socialSnapshot(store,userId).some(r => avatars.has(r.userId))) return true
       for (const s of servers.values()) {
         if (s.memberIds.includes(userId) && s.memberIds.some(id => avatars.has(id))) return true
       }
@@ -58,14 +70,14 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
 
   function nextText(userId, except) {
     for (const c of channels.values()) {
-      if (c.type === 'text' && c.serverId !== except && canRead(userId,c)) return c.id
+      if (c.type === 'text' && !c.parentId && !c.forum && c.serverId !== except && canRead(userId,c)) return c.id
     }
     return null
   }
 
   function firstText(serverId, except) {
     for (const c of channels.values()) {
-      if (c.serverId === serverId && c.type === 'text' && c.id !== except) return c.id
+      if (c.serverId === serverId && c.type === 'text' && !c.parentId && !c.forum && !c.privateRoleIds && c.id !== except) return c.id
     }
     throw new InputError('A server needs at least one text channel.')
   }
@@ -75,7 +87,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
   function removeChannels(ids, serverId) {
     const entries = Array.from(ids, id => ['channels', id])
     if (serverId) entries.push(['servers', serverId])
-    const files = []
+    const files = serverId ? (servers.get(serverId)?.emojis??[]).map(e=>e.url) : []
     for (const msg of messages.values()) {
       if (!ids.has(msg.channelId)) continue
       entries.push(['messages', msg.id])
@@ -91,6 +103,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
   // Shape each snapshot on the server. A user only sees their own DMs and
   // servers, including the relevant users, message history and voice rooms.
   function broadcast(voiceOnly = false) {
+    pruneVoice(store,voice)
     const connected = new Set(Array.from(sockets.values(), socket => socket.data.userId))
     for (const socket of sockets.values()) {
       const { userId: meId } = socket.data
@@ -106,14 +119,18 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       const visibleIds = new Set(visibleChannels.map(channel => channel.id))
       const visibleMessages = Array.from(messages.values()).filter(m => visibleIds.has(m.channelId))
       const peers = new Set([meId, ...visibleServers.flatMap(s => s.memberIds)])
+      const relationships = socialSnapshot(store,meId)
+      for (const r of relationships) peers.add(r.userId)
       // Leaving a server preserves the history that other members can read.
       for (const m of visibleMessages) peers.add(m.authorId)
       for (const c of visibleChannels) {
+        if(c.parentId && c.ownerId) peers.add(c.ownerId)
         if (c.type === 'dm') for (const id of c.memberIds) peers.add(id)
       }
       socket.emit('state', {
         meId, ...connectionInfo(),
-        servers: visibleServers.map(s => s.ownerId === meId ? s : {...s, invite: undefined}),
+        relationships,
+        servers: visibleServers.map(s => publicServer(s,meId)),
         channels: visibleChannels,
         users: Array.from(users.values()).filter(u => peers.has(u.id)).map(u =>
           registered.has(u.id) && !connected.has(u.id) ? { ...u, status: 'offline' } : u
@@ -199,6 +216,26 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       })
     }
 
+    function assertPost(room, startingThread=false) {
+      check(!room.archived, 'Reopen this thread to post.')
+      check(!room.forum || startingThread, 'Create a forum post first.')
+      const policy = room.parentId ? channels.get(room.parentId) : room
+      check(canPost(servers.get(room.serverId),policy,userId), 'You cannot post in this channel.')
+      check(canDirect(store,room), 'This conversation is unavailable.')
+    }
+    function mayManage(room) {
+      return hasPermission(servers.get(room.serverId),userId,'manageMessages')
+    }
+    function manageChannels(serverId) {
+      const server = servers.get(serverId)
+      check(hasPermission(server,userId,'manageChannels'), 'You need permission to manage channels.')
+      return server
+    }
+    registerSocial({store,on,userId,check,string,voice,removeChannels})
+    registerCustom({on,store,owner,check,string,uploaded,discardUnused})
+    registerPermissions({on,store,userId,owner,channels,voice,check,string})
+    registerPolls({on, store, userId, message, channel, check, string, assertPost, mayManage})
+
     on('profile', patch => {
       const current = users.get(userId)
       const user = { ...current }
@@ -255,7 +292,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       check(server?.memberIds.includes(userId), 'Server unavailable.')
       check(server.ownerId !== userId, 'The owner cannot leave their server.')
       const channelId = nextText(userId, id)
-      store.save(['servers', { ...server, memberIds: server.memberIds.filter(member => member !== userId) }])
+      store.save(['servers', withoutMember(server,userId)])
       const room = voice.get(userId)
       if (room && channels.get(room.channelId)?.serverId === id) voice.delete(userId)
       return { channelId }
@@ -265,6 +302,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       const code = readInvite(invite)
       const server = Array.from(servers.values()).find(s => code && s.invite === code)
       check(server, 'That invite was not found.')
+      check(!server.bans?.some(b => b.id===userId), 'You have been banned from this server.')
       const channelId = firstText(server.id)
       if (!server.memberIds.includes(userId)) {
         store.save(['servers', { ...server, memberIds: [...server.memberIds, userId] }])
@@ -272,42 +310,87 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       return { id: server.id, channelId }
     })
 
-    on('createChannel', ({ serverId, type, name, topic, category }) => {
-      owner(serverId)
+    on('createChannel', payload => {
+      const { serverId, type, name, topic, category } = payload
+      const server = manageChannels(serverId)
       check(type === 'text' || type === 'voice', 'Unknown channel type.')
+      check(!payload.forum || type === 'text','Only text rooms can be forums.')
       const id = randomUUID()
       const defaultCategory = type === 'text' ? 'Text Channels' : 'Voice Channels'
       store.save(['channels', {
         id, serverId, type, name: string(name, 64), topic: string(topic ?? '', 300, true),
-        category: string(category ?? '', 64, true) || defaultCategory
+        category: string(category ?? '', 64, true) || defaultCategory,
+        ...(payload.forum===true && {forum:true}),
+        ...channelAccess(server,userId,payload,channels,check)
       }])
       return { id }
     })
 
-    on('editChannel', ({ id, name, topic }) => {
+    on('editChannel', payload => {
+      const { id, name, topic, category } = payload
       const current = channel(id)
-      owner(current.serverId)
+      check(!current.parentId, 'Use the thread controls to edit a thread.')
+      const server = manageChannels(current.serverId)
       store.save(['channels', {
-        ...current, name: string(name ?? current.name, 64), topic: string(topic ?? current.topic ?? '', 300, true)
+        ...current, name: string(name ?? current.name, 64), topic: string(topic ?? current.topic ?? '', 300, true),
+        category: string(category ?? current.category,64,true) || (current.type === 'text' ? 'Text Channels' : 'Voice Channels'),
+        ...channelAccess(server,userId,payload,channels,check,current)
       }])
       return { id }
     })
 
     on('deleteChannel', ({ id }) => {
       const current = channel(id)
-      owner(current.serverId)
+      check(!current.parentId, 'Use the thread controls to delete a thread.')
+      manageChannels(current.serverId)
       const channelId = firstText(current.serverId, id)
-      removeChannels(new Set([id]))
+      removeChannels(new Set([id,...Array.from(channels.values()).filter(c=>c.parentId===id).map(c=>c.id)]))
       return { channelId }
+    })
+
+    on('createThread', ({parentId,name,text,sourceId})=>{
+      const parent=channel(parentId)
+      check(parent.type==='text' && !parent.parentId, 'Choose a text or forum channel.')
+      assertPost(parent,true)
+      if(sourceId!==undefined){
+        check(!parent.forum && message(sourceId).channelId===parentId, 'Choose a message in this channel.')
+        check(!Array.from(channels.values()).some(c=>c.sourceId===sourceId), 'This message already has a thread.')
+      }
+      const body=string(text ?? '',4000,!parent.forum)
+      const id=randomUUID(), createdAt=Date.now()
+      const thread={id,type:'text',serverId:parent.serverId,parentId,ownerId:userId,sourceId,
+        name:string(name,64),createdAt,topic:'',category:'',archived:false}
+      const records=[['channels',thread]]
+      if(body)records.push(['messages',{id:randomUUID(),channelId:id,authorId:userId,createdAt,
+        text:body,attachments:[],pinned:false,reactions:{}}])
+      store.save(...records)
+      return {id}
+    })
+
+    function manageThread(id) {
+      const room=channel(id)
+      check(room.parentId, 'Choose a thread.')
+      check(mayManage(room) || (room.ownerId===userId &&
+        canPost(servers.get(room.serverId),channels.get(room.parentId),userId)), 'You cannot manage this thread.')
+      return room
+    }
+    on('editThread', ({id,name,archived})=>{
+      const room=manageThread(id)
+      check(archived===undefined || typeof archived==='boolean','Choose a valid archive setting.')
+      store.save(['channels',{...room,name:string(name??room.name,64),archived:archived??room.archived}])
+    })
+    on('deleteThread',({id})=>{
+      const room=manageThread(id)
+      removeChannels(new Set([id]))
+      return {channelId:room.parentId}
     })
 
     on('dm', ({ userId: other }) => {
       check(userId !== other && users.has(other), 'Choose another member.')
+      check(canStartDirect(store,userId,other), 'You cannot start a conversation with this person.')
       const existing = Array.from(channels.values()).find(c =>
-        c.type === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(other))
+        c.type === 'dm' && !c.group && c.memberIds.includes(userId) && c.memberIds.includes(other))
       if (existing) return { id: existing.id }
-      check(Array.from(servers.values()).some(s => s.memberIds.includes(userId) && s.memberIds.includes(other)),
-        'You need to share a server with this user.')
       const id = randomUUID()
       store.save(['channels', {
         id, serverId: null, type: 'dm', name: '', topic: '', category: '', memberIds: [userId, other]
@@ -316,7 +399,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
     })
 
     on('send', ({ channelId, text, replyTo, attachments = [] }) => {
-      channel(channelId)
+      assertPost(channel(channelId))
       const body = string(text ?? '', 4000, true)
       check(Array.isArray(attachments) && attachments.length <= 8, 'Attach up to 8 files at once.')
       check(body || attachments.length, 'Write a message or attach a file.')
@@ -333,24 +416,28 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
     on('edit', ({ id, text }) => {
       const current = message(id)
       check(current.authorId === userId, 'Only the author can edit a message.')
+      check(!current.poll, 'Polls cannot be edited.')
+      assertPost(channel(current.channelId))
       const body = string(text, 4000, !!current.attachments?.length)
       store.save(['messages', { ...current, text: body, editedAt: Date.now() }])
     })
 
     on('delete', ({ id }) => {
       const current = message(id)
-      if (current.authorId !== userId) owner(channel(current.channelId).serverId)
+      check(current.authorId === userId || mayManage(channel(current.channelId)), 'You cannot delete this message.')
       store.delete('messages', id)
       discardUnused(current.attachments?.map(file => file.url) ?? [])
     })
 
     on('pin', ({ id }) => {
       const current = message(id)
+      assertPost(channel(current.channelId))
       store.save(['messages', { ...current, pinned: !current.pinned }])
     })
 
     on('react', ({ id, emoji }) => {
       const current = message(id)
+      assertPost(channel(current.channelId))
       const key = string(emoji, 32)
       check(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(key), 'Choose an emoji.')
       const reactions = { ...current.reactions }
@@ -363,6 +450,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
 
     on('typing', ({ channelId, active }) => {
       const current = channel(channelId)
+      assertPost(current)
       for (const peer of sockets.values()) {
         if (peer.data.userId !== userId && canRead(peer.data.userId, current)) {
           peer.emit('typing', { channelId, userId, active: !!active })
@@ -370,7 +458,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       }
     }, false)
 
-    on('voice', ({ channelId, muted, deafened, speaking, sharing }) => {
+    on('voice', ({ channelId, muted, deafened, speaking, sharing, camera }) => {
       const previous = voice.get(userId)
       check(!previous || previous.socketId === socket.id, 'You are already connected in another tab.')
       if (channelId === null) {
@@ -379,9 +467,11 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       }
       const room = channel(channelId)
       check(room.type === 'voice' || room.type === 'dm', 'This is not a voice channel.')
+      assertPost(room)
       const joinId = previous?.channelId === channelId ? previous.joinId : randomUUID()
       const entry = { channelId, userId, socketId: socket.id, joinId }
-      for (const [key, value] of Object.entries({ muted, deafened, speaking, sharing })) {
+      entry.joinedAt = previous?.channelId === channelId ? previous.joinedAt : Date.now()
+      for (const [key, value] of Object.entries({ muted, deafened, speaking, sharing, camera })) {
         entry[key] = !!(value ?? previous?.[key])
       }
       voice.set(userId, entry)
@@ -393,6 +483,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       const target = voice.get(to)
       check(source?.socketId === socket.id && source.channelId === target?.channelId && to !== userId,
         'The other participant is not connected to this room.')
+      assertPost(channel(source.channelId))
       sockets.get(target.socketId)?.emit('signal', { from: userId, data })
     }, false)
 

@@ -30,7 +30,10 @@ import {
   X,
   CheckCheck,
   Flower2,
+  Shield, LockKeyhole, UsersRound, Video, MessagesSquare, MessageSquareText,
 } from 'lucide-react'
+import { groupName } from './social'
+import { hasPermission, roleColor } from './permissions'
 import { peer, statuses, useApp, type Channel, type User } from './model'
 import { VoicePanel } from './voice'
 import { glyphsFor } from './Glyphs'
@@ -111,6 +114,7 @@ export function ServerArt({ icon, name = '' }: { icon: string; name?: string }) 
 
 function Rail() {
   const { data, server, unread, select, show } = useApp()
+  const pending = data.relationships.filter(r => r.status==='incoming').length
   const ids = (id: string | null) => data.channels.filter((c) => c.serverId === id && c.type !== 'voice')
   function go(id: string | null) {
     const channels = ids(id)
@@ -124,12 +128,13 @@ function Rail() {
         className={'rail-item home' + (!server ? ' current' : '')}
         aria-label="Direct messages"
         title="Direct messages"
-        onClick={() => go(null)}
+        onClick={() => show({kind:'friends'})}
       >
         <span className="server-art">
           <MessageCircle size={25} strokeWidth={2.1} />
         </span>
         {ids(null).some((c) => unread[c.id]) && <i />}
+        {pending>0 && <b className="request-count" aria-label={pending+' incoming friend requests'}>{pending}</b>}
       </button>
       <div className="rail-sep" />
       {data.servers.map((s) => (
@@ -161,7 +166,8 @@ function ChannelRow({ c }: { c: Channel }) {
   const { channel, select, voice, users, data, unread, show, server, me } = useApp()
   const active = c.id === channel.id
   const audio = c.type === 'voice'
-  const Glyph = audio ? Volume2 : c.name === 'announcements' ? Megaphone : c.name === 'rules' ? BookOpen : Hash
+  const Glyph = c.forum ? MessagesSquare : c.privateRoleIds ? LockKeyhole : audio ? Volume2 : c.readOnly || c.name === 'announcements' ? Megaphone : c.name === 'rules' ? BookOpen : Hash
+  const children = data.channels.filter(t=>t.parentId===c.id)
   const joined = voice.channelId === c.id
   return (
     <>
@@ -179,7 +185,7 @@ function ChannelRow({ c }: { c: Channel }) {
           <Glyph size={20} strokeWidth={2.05} />
           <span>{voice.connecting === c.id ? 'Connecting…' : c.name}</span>
         </button>
-        {server?.ownerId === me.id && (
+        {hasPermission(server,me.id,'manageChannels') && (
           <Icon
             className="channel-settings"
             label={'Edit ' + c.name}
@@ -195,6 +201,10 @@ function ChannelRow({ c }: { c: Channel }) {
         )}
         {!active && !!unread[c.id] && <span className="unread-dot" />}
       </div>
+      {children.filter(t=>t.id===channel.id || unread[t.id] || (!t.archived && !c.forum)).map(t=>
+        <button key={t.id} className={'child-thread'+(t.id===channel.id?' current':'')} onClick={()=>select(t.id)}>
+          <MessageSquareText size={14}/><span>{t.name}</span>{!!unread[t.id] && <b>{unread[t.id]}</b>}
+        </button>)}
       {audio &&
         data.voice
           .filter((v) => v.channelId === c.id)
@@ -207,6 +217,7 @@ function ChannelRow({ c }: { c: Channel }) {
               <Avatar user={users[v.userId]} size={23} />
               <span>{users[v.userId].name}</span>
               {v.sharing && <b>Live</b>}
+              {v.camera && <Video size={14}/>}
               {v.muted && <MicOff size={15} />}
               {v.deafened && <HeadphoneOff size={15} />}
             </button>
@@ -234,32 +245,45 @@ function Channels() {
       document.removeEventListener('keydown', escape)
     }
   }, [])
-  if (!server)
+  if (!server) {
+    const count = data.relationships.filter(r => r.status==='incoming').length
+    const recent = new Map(data.messages.map(m=>[m.channelId,m.createdAt]))
     return (
       <div className="channel-scroll">
+        <button className="find-chat" onClick={()=>show({kind:'search'})}><Search size={16}/>Find a conversation</button>
+        <button className={'dm-entry friends-button'+(!channel.id?' selected':'')} onClick={()=>show({kind:'friends'})}>
+          <UsersRound size={22}/> Friends {count>0 && <b>{count}</b>}
+        </button>
+        <button className="dm-entry friends-button" onClick={()=>show({kind:'newGroup'})}>
+          <UserRoundPlus size={21}/> New group DM
+        </button>
         <div className="dm-heading">
-          Messages
-          <Icon label="New message" onClick={() => show({ kind: 'members' })}>
+          Direct messages
+          <Icon label="New message" onClick={() => show({ kind: 'newDm' })}>
             <Plus size={20} />
           </Icon>
         </div>
-        {list.map((c) => {
+        {!list.length && <p className="dm-hint">Open a friend’s profile to start a conversation.</p>}
+        {list.sort((a,b)=>(recent.get(b.id)||0)-(recent.get(a.id)||0)).map((c) => {
           const user = users[peer(c, me.id)]
+          const title = c.group ? groupName(c,users,me.id) : user?.name || 'Private conversation'
           return (
             <button
               className={'dm-entry' + (channel.id === c.id ? ' selected' : '')}
               key={c.id}
               onClick={() => select(c.id)}
             >
-              <Avatar size={34} user={user} status />
-              <span>{user.name}</span>
+              {user ? <Avatar size={34} user={user} status /> : <span className="group-avatar"><UsersRound size={18}/></span>}
+              <span className="dm-name" title={title}>{title}</span>
+              {data.voice.some(v=>v.channelId===c.id) && <Phone size={15} color="#70daaa"/>}
               {unread[c.id] > 0 && <b>{unread[c.id]}</b>}
             </button>
           )
         })}
       </div>
     )
-  const groups = Array.from(new Set(list.map((c) => c.category)))
+  }
+  const groups = Array.from(new Set(list.filter(c=>!c.parentId).map((c) => c.category)))
   return (
     <>
       <div ref={menuArea} className="banner-wrap">
@@ -274,11 +298,14 @@ function Channels() {
               <UserRoundPlus />
               Invite people
             </button>}
-            {server.ownerId === me.id && (
+            {hasPermission(server, me.id, 'manageChannels') && (
               <button onClick={() => show({ kind: 'channel' })}>
                 <Plus />
                 Create channel
               </button>
+            )}
+            {hasPermission(server, me.id, 'moderate') && (
+              <button onClick={()=>show({kind:'permissions'})}><Shield/>Roles &amp; moderation</button>
             )}
             {server.ownerId === me.id && (
               <button onClick={() => show({ kind: 'manage' })}>
@@ -310,7 +337,7 @@ function Channels() {
       </div>
       <div className="channel-scroll">
         {groups.map((g) => {
-          const group = list.filter((c) => c.category === g),
+          const group = list.filter((c) => !c.parentId && c.category === g),
             hidden = collapsed.includes(g)
           return (
             <section className="group" key={g}>
@@ -322,7 +349,7 @@ function Channels() {
                   {hidden ? <ChevronRight /> : <ChevronDown />}
                   <span>{g}</span>
                 </button>
-                {me.id === server.ownerId && (
+                {hasPermission(server,me.id,'manageChannels') && (
                   <Icon
                     label={'Add channel to ' + g}
                     onClick={() => {
@@ -334,7 +361,7 @@ function Channels() {
                   </Icon>
                 )}
               </div>
-              {group.map((c) => (!hidden || c.id === channel.id ? <ChannelRow key={c.id} c={c} /> : null))}
+              {group.map((c) => (!hidden || c.id === channel.id || channel.parentId===c.id ? <ChannelRow key={c.id} c={c} /> : null))}
             </section>
           )
         })}
@@ -347,7 +374,7 @@ export function Navigation({ close }: { close: () => void }) {
   const { me, users, server, voice, channel, data, show } = useApp()
   const room = data.channels.find((c) => c.id === (voice.channelId ?? voice.connecting))
   useEffect(() => {
-    localStorage[data.meId+'-last-' + channel.serverId] = channel.id
+    if (channel.id) localStorage[data.meId+'-last-' + channel.serverId] = channel.id
   }, [channel.id])
   return (
     <nav className="navigation" aria-label="Servers and channels">
@@ -363,7 +390,7 @@ export function Navigation({ close }: { close: () => void }) {
         <Channels key={server?.id || 'dms'} />
         <VoicePanel
           voice={voice}
-          channelName={room?.name || 'Call with ' + users[room ? peer(room, me.id) : '']?.name}
+          channelName={room?.group ? groupName(room,users,me.id) : room?.name || 'Call with ' + users[room ? peer(room, me.id) : '']?.name}
           getName={(id) => users[id]?.name}
         />
         <div className="account">
@@ -416,7 +443,7 @@ export function Header({
         <Menu />
       </Icon>
       <div className="channel-title">
-        {dmUser ? <Avatar user={dmUser} size={30} status /> : <Hash size={24} />}
+        {channel.group ? <UsersRound size={24}/> : dmUser ? <Avatar user={dmUser} size={30} status /> : channel.forum ? <MessagesSquare size={22}/> : channel.parentId ? <MessageSquareText size={22}/> : channel.privateRoleIds ? <LockKeyhole size={21}/> : <Hash size={24} />}
         <strong>{dmUser?.name || channel.name}</strong>
       </div>
       {channel.topic && (
@@ -425,7 +452,8 @@ export function Header({
         </div>
       )}
       <div className="actions">
-        {dmUser && (
+        {channel.group && <Icon label="Manage group" onClick={()=>show({kind:'groupSettings'})}><UserRoundPlus/></Icon>}
+        {channel.type==='dm' && (
           <Icon
             label={connected ? 'End call' : waiting ? 'Join call' : 'Start voice call'}
             className={connected ? 'danger' : waiting ? 'joined' : ''}
@@ -441,9 +469,11 @@ export function Header({
         >
           {silent ? <BellOff /> : <Bell />}
         </Icon>
-        <Icon label="Pinned messages" className="pin-icon" onClick={() => show({ kind: 'pins' })}>
+        {channel.type==='text' && !channel.parentId && !channel.forum &&
+          <Icon label="Threads" onClick={()=>show({kind:'threads'})}><MessageSquareText/></Icon>}
+        {!channel.forum && <Icon label="Pinned messages" className="pin-icon" onClick={() => show({ kind: 'pins' })}>
           <Pin />
-        </Icon>
+        </Icon>}
         <Icon
           label={dmUser ? 'View profile' : 'Members'}
           className={right && !dmUser ? 'member-toggle active' : 'member-toggle'}
@@ -466,11 +496,16 @@ export function Header({
 
 export function Members({ all = false }: { all?: boolean }) {
   const { me, members, show, server, data, dm } = useApp()
-  const list = all ? data.users.filter((u) => u.id !== me.id) : members
+  const list = all ? data.users.filter((u) => u.id !== me.id &&
+    !data.relationships.some(r=>r.userId===u.id && r.status==='blocked') &&
+    (data.relationships.some(r=>r.userId===u.id && r.status==='friend') ||
+     data.servers.some(s=>s.memberIds.includes(u.id)) ||
+     data.channels.some(c=>c.type==='dm' && !c.group && c.memberIds?.includes(u.id)))) : members
   if (all && !list.length) {
     return (
       <>
-        <p>You can message friends once you share a server.</p>
+        <p>Add a friend or invite someone to your server to start messaging.</p>
+        <button className="secondary" onClick={()=>show({kind:'friends'})}>Open Friends</button>
         {server?.invite && <button className="primary" onClick={() => show({ kind: 'invite' })}>
           <UserRoundPlus /> Invite friends
         </button>}
@@ -496,7 +531,7 @@ export function Members({ all = false }: { all?: boolean }) {
               >
                 <Avatar user={u} status size={36} />
                 <span className="member-info">
-                  <strong style={{ color: off ? '' : u.color }}>
+                  <strong style={{ color: off ? '' : roleColor(server,u.id) || u.color }}>
                     {u.name}
                     {server?.ownerId === u.id && <Crown className="crown" size={15} fill="currentColor" />}
                   </strong>

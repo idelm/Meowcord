@@ -1,0 +1,40 @@
+.call-stage {
+  flex:none; order:0; display:flex; flex-direction:column-reverse; min-height:0; max-height: min(43dvh,448px);
+  background:#16161f; color:#eae8f2; padding:10px 12px 6px; gap:5px;
+}
+.call-stage.mini {padding:4px 12px; background:var(--panel); color:var(--body); border-bottom:1px solid var(--line)}
+.call-stage.big {position:fixed; z-index:40; inset:0; max-height:100dvh; padding:16px; background:#12121a}
+.call-controls {display:flex; gap:6px; align-items:center; min-height:36px; flex:none}
+.call-caption {display:flex; gap:7px; align-items:center; min-width:0; margin-right:auto; font-size:14px; padding-left:4px}
+.call-caption strong,.tile-name {text-overflow:ellipsis; white-space:nowrap; overflow:hidden}
+.call-caption svg {flex:none}
+.call-caption span {border-radius:8px; padding:3px 7px; background:#65ddad20; color:#61d7ac; font-size:12px; font-weight:700}
+.call-controls .icon {color:inherit; border-radius:20px; background:#8c8ca81e; width:34px; height:32px}
+.call-controls .icon:hover {background:#8c8ca840}
+.call-controls .icon[aria-pressed=true] {color:#362831; background:#ffa4c7}
+.call-controls .icon svg {width:17px}
+.call-controls .icon.hang-up {background:#d24562; color:white; width:44px}
+.call-tiles {display:grid; gap:7px; grid-template-columns:repeat(var(--tile-count),minmax(0,1fr));
+  grid-auto-rows:minmax(124px,1fr); min-height:0; overflow:auto; height:clamp(140px,33dvh,330px)}
+.big .call-tiles {flex:1; grid-auto-rows:minmax(185px,1fr)}
+.call-tile { position:relative; display:grid; place-items:center; min-height:0; border-radius:12px;
+  overflow:hidden; isolation:isolate; background:radial-gradient(ellipse at center,color-mix(in srgb,var(--tile-color) 18%,#252533),#20202b)}
+.call-tile.speaking {outline:2px solid #65ddad; outline-offset:-2px}
+.call-tile video {object-fit:contain; width:100%; height:100%; position:absolute; inset:0; z-index:-1; background:#101018}
+.call-tile.local video {transform:scaleX(-1)}
+.tile-name,.screen-badge {position:absolute; border-radius:6px; color:white; font-weight:600}
+.tile-name {bottom:9px; left:9px; font-size:12px; background:#0d0d17b3; padding:5px 9px; max-width:calc(100% - 20px)}
+.tile-name svg {vertical-align:middle; margin-right:6px}
+.screen-badge {top:10px; right:10px; background:#d24562; font-size:10px; padding:4px 7px; letter-spacing:0.5px}
+@media(max-width:980px) {
+  .call-tiles {grid-template-columns:repeat(min(var(--tile-count),2),minmax(0,1fr))}
+}
+@media(max-width:530px) {
+  .call-stage {padding:6px; max-height:36dvh}
+  .call-controls {gap:3px}
+  .call-caption {font-size:12px; gap:3px; padding-left:0}
+  .call-caption span {display:none}
+  .call-tiles {gap:4px; grid-auto-rows:minmax(105px,1fr)}
+  .tile-name {bottom:5px; left:5px; font-size:11px; padding:3px 6px}
+}
+@media(max-height:480px){.call-stage:not(.big) .call-tiles {display:none}}

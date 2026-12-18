@@ -95,6 +95,7 @@ export function createApp({ dataDir, seed, host = '127.0.0.1', setupKey,
     const pending = new Set(urls.filter(url => /^\/uploads\/[a-f0-9]{48}$/.test(url) && store.uploads.has(url)))
     if (!pending.size) return
     for (const user of store.users.values()) pending.delete(user.avatar)
+    for (const s of store.servers.values()) for (const emoji of s.emojis??[]) pending.delete(emoji.url)
     for (const message of store.messages.values()) {
       for (const item of message.attachments ?? []) pending.delete(item.url)
     }

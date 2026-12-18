@@ -1,0 +1,27 @@
+.custom-emoji {
+  width: 1.65em; height: 1.65em; vertical-align: middle;
+  display: inline-block; margin: 0 .12em; object-fit: contain
+}
+.emoji-popup:has(.server-emoji-picker) {
+  max-height: min(62dvh,510px); overflow-y: auto; overscroll-behavior: contain;
+}
+.server-emoji-picker { padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line) }
+.server-emoji-picker h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.server-emoji-picker img { width: 76%; height: 76%; object-fit: contain }
+.server-emoji-picker button { min-width: 0; min-height: 0; overflow: hidden }
+.emoji-manager { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px }
+.custom-heading, .custom-row { display: flex; gap: 9px; align-items: center }
+.custom-heading > svg { color: var(--accent) }
+.custom-heading small { margin-left: auto; color: var(--muted); font-size: 12px }
+.modal .emoji-manager p { font-size: 13px; margin: 8px 0 12px }
+.emoji-manager .secondary { width: 100%; font-size: 13px; padding: 10px 12px }
+.custom-adding { padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px }
+.custom-adding small { display: block; margin: 8px 0; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere }
+.modal .custom-adding .primary { margin-top: 8px; padding: 10px 12px }
+.custom-thumb { width: 32px; height: 32px; object-fit: contain; flex-shrink: 0 }
+.custom-inventory { margin-top: 10px; max-height: min(32dvh,220px); overflow-y: auto; overscroll-behavior: contain }
+.custom-inventory .custom-row { border-bottom: 1px solid var(--line); padding: 7px 3px; }
+.custom-row span { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.custom-row button { padding: 7px; border-radius: 7px; color: var(--muted) }
+.custom-row button:hover { color: var(--ink); background: var(--hover) }
+.custom-row .custom-remove { font-size: 13px; color: #ffa3ac; background: #ff7f911a }

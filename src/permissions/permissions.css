@@ -1,0 +1,112 @@
+.modal.modal-permissions { width: min(732px,94vw) }
+.perm-panel, .perm-access { font-size: 14px; overflow-wrap: anywhere }
+.perm-panel small, .perm-access small {
+  display: block; font-weight: 450; color: var(--muted); font-size: 12px; line-height: 1.45;
+}
+.perm-panel .perm-tabs { gap: 5px; padding: 4px; background: var(--sidebar); border-radius: 12px; margin-bottom: 17px }
+.perm-panel .perm-tabs button { padding: 10px 6px; background: transparent; min-width: 0 }
+.perm-panel .perm-tabs button[aria-pressed=true] { background: var(--pink-soft) }
+.perm-panel .perm-tabs button[aria-pressed=false]:hover { background: var(--hover) }
+.perm-grid {
+  display: grid; grid-template-columns: minmax(0, 36%) minmax(0,1fr);
+  align-items: start; border-radius: 13px; overflow: hidden; background: #22222d;
+  border: 1px solid var(--line)
+}
+.perm-rail, .perm-detail {
+  max-height: min(59dvh,570px); overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; padding: 14px
+}
+.perm-rail { padding: 10px; }
+.perm-detail {
+  background: #2d2d39; padding: 20px; min-height: min(38dvh,330px); align-self: stretch;
+  border-left: 1px solid var(--line)
+}
+.perm-panel .perm-rail p { color: var(--muted); margin: 12px 9px; font-size: 12px }
+.perm-rail > button {
+  display: flex; width: 100%; border-radius: 8px; padding: 10px; margin-bottom: 2px;
+  gap: 10px; color: var(--body); justify-content: start; font-size: 13.5px; font-weight: 600;
+}
+.perm-rail > button > span:not(.avatar) {
+  min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; flex: 1;
+}
+.perm-rail > button:hover, .perm-assign:hover { background: var(--hover) }
+.perm-rail > button[aria-pressed=true] { background: #ffffff12; color: var(--ink) }
+.perm-rail > button.perm-add { color: var(--accent); margin-bottom: 8px }
+.perm-rail > button.perm-add[aria-pressed=true] { background: var(--pink-soft) }
+.perm-panel h3 { margin: 22px 0 8px }
+.perm-head { display: flex; gap: 10px; align-items: center; min-height: 30px }
+.perm-head > span:not(.avatar), .perm-head > strong { flex: 1; min-width: 0 }
+.perm-head strong { font-weight: 760; font-size: 17px; letter-spacing: -.35px }
+.perm-head > svg { flex-shrink: 0 }
+.perm-head .perm-remove { padding: 8px; color: var(--muted); border-radius: 7px }
+.perm-head .perm-remove:hover, .perm-buttons button:hover { background: #ff738b16; color: #ff9da7 }
+.perm-subtabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin-top: 10px }
+.perm-subtabs button {
+  border-bottom: 2px solid transparent; padding: 10px 0; color: var(--muted); font-size: 13px; font-weight: 620
+}
+.perm-subtabs button[aria-pressed=true] { color: var(--accent); border-color: var(--accent) }
+.perm-swatches { display: flex; margin: 12px 0; gap: 8px; align-items: center; flex-wrap: wrap }
+.perm-swatches button { width: 24px; height: 24px; border-radius: 50%; color: #251f2d }
+.perm-swatches button[aria-pressed=true] { outline: 1px solid white; outline-offset: 2px }
+.modal .perm-swatches input[type=color] { width: 34px; height: 28px; padding: 0 2px; margin: 0 0 0 auto; cursor: pointer }
+.perm-tick, .modal .perm-panel form > label.perm-tick {
+  display: flex; align-items: center; gap: 12px; cursor: pointer; margin: 0;
+  padding: 13px 0; font-size: 13.5px; color: var(--ink); font-weight: 620
+}
+.modal .perm-panel form > label.perm-tick { border-bottom: 1px solid var(--line) }
+.perm-panel .perm-tick small, .perm-access .perm-tick small { margin-top: 3px }
+.perm-tick input[type=checkbox], .modal .perm-panel form > label.perm-tick > input {
+  margin: 0 0 0 auto; width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0;
+}
+.modal .perm-panel form > label.perm-tick > span { margin: 0 }
+.perm-access {
+  margin: 15px 0 0; padding: 4px 12px 6px; background: #24242f; border: 1px solid var(--line); border-radius: 10px;
+  min-inline-size: 0;
+}
+.perm-access legend { padding-inline: 6px; font-weight: 620; font-size: 13px; color: var(--body) }
+.perm-access .perm-tick { padding: 8px 0 }
+.perm-access .perm-tick > svg { color: var(--muted); flex-shrink: 0 }
+.perm-access-roles { padding: 4px 0 6px 28px; max-height: 155px; overflow: auto }
+.perm-access-roles .perm-tick { padding: 5px 0 }
+.perm-badges { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 }
+.profile-card .perm-badges { justify-content: center }
+.perm-chip {
+  display: inline-flex; gap: 6px; align-items: center; background: #1a1a2499;
+  border-radius: 7px; padding: 5px 8px; font-size: 12px; font-weight: 540; color: var(--body);
+  min-width: 0; overflow-wrap: anywhere; text-align: start
+}
+.perm-chip i, .perm-rail > button i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0 }
+.perm-search { margin-bottom: 7px }
+.perm-detail .perm-search { margin: 12px 0 }
+.perm-panel .perm-assign { padding: 7px 8px; border-radius: 8px }
+.perm-buttons, .perm-actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap }
+.perm-buttons button {
+  padding: 10px; border-radius: 8px; font-size: 13px; background: var(--hover); flex: 1;
+  white-space: nowrap; gap: 7px
+}
+.perm-confirm { background: #1c1c26a6; padding: 13px; border: 1px solid var(--line); border-radius: 10px; margin-top: 12px }
+.perm-panel .perm-confirm p { margin: 0; font-size: 13px }
+.perm-panel .perm-confirm input, .perm-confirm select { margin-top: 8px }
+.perm-actions { margin-top: 12px }
+.modal .perm-actions button { margin: 0; flex: 1; padding: 10px; font-size: 13px; }
+.perm-panel .perm-log { background: #23232e; padding: 11px 15px; border-radius: 9px; margin: 6px 0 }
+.perm-log .perm-head strong { font-size: 14px; letter-spacing: 0 }
+.perm-log .perm-head > small { flex-shrink: 0 }
+.perm-panel .perm-log > p { margin: 6px 0; font-size: 13px; }
+.perm-panel .perm-log > button { padding: 8px 13px; margin-top: 6px; font-size: 13px }
+@media(max-width:630px) {
+  .perm-grid { display: block }
+  .perm-rail { max-height: 20dvh; padding: 8px }
+  .perm-detail { padding: 15px; max-height: none; min-height: 0; border: 0; border-top: 1px solid var(--line) }
+  .perm-panel .perm-rail p { margin: 8px; }
+  .perm-panel .perm-tabs { gap: 2px; padding: 3px; margin-bottom: 12px }
+  .perm-panel .perm-tabs button { flex: 1 0 auto; font-size: 12px; white-space: nowrap; padding: 9px 3px; }
+  .perm-panel .perm-tabs button svg { display: none }
+  .perm-log .perm-head { flex-wrap: wrap; gap: 4px }
+  .perm-log .perm-head > small { width: 100% }
+  .perm-swatches { gap: 6px }
+  .perm-swatches button { width: 21px; height: 21px }
+}
+@media(max-width:345px) {
+  .perm-panel .perm-tabs { display: grid; grid-template-columns: 1fr 1fr }
+}

@@ -1,10 +1,26 @@
 # Meowcord
 
-A self-hosted group chat with voice rooms, screen sharing, GIFs and a soft spot for cats. One person runs the host. Friends can join from a browser or open the Windows launcher.
+A self-hosted group chat with voice and video calls, screen sharing, GIFs and a soft spot for cats. One person runs the host. Friends can join from a browser or open the Windows launcher.
 
 [Download the Windows launcher](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord.exe) · [Download the Windows x64 host](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord-Host-Windows-x64.zip) · [All releases](https://github.com/idelm/Meowcord/releases)
 
 ![Friends channel and GIF picker on a test host](docs/preview.png)
+
+## What's new in 2.1
+
+- **Friends and group chats.** Choose the speech bubble at the top left. Add friends by username on the same host, accept or decline requests, block direct contact and create group DMs with up to ten people. Blocking preserves shared groups, shared servers and chat history.
+- **Discussions.** Choose Threads in a text channel, or Create thread on a message. Use a forum channel for longer discussions with titles. A thread follows its parent channel's access rules. Deleting the parent deletes all its threads.
+- **Messages.** Start a poll, vote, change your vote or close the poll early. Type @ or # to find people and channels. Select text to format it or hide a spoiler. Check Inbox for mentions. Search combines filters such as `from:me has:file`, `in:general is:pinned` and `after:2026-01-01 has:poll`.
+- **Server controls.** Under Roles & moderation, assign colored roles, grant management permissions, time out members and review moderation actions. Owners can create private rooms, restrict posting and upload up to 50 server emoji under Server settings. Bans apply to accounts. Rotate any leaked invitations.
+- **Preferences.** Open User settings → Preferences to choose light, dark or system appearance, compact messages, a text size and notification settings. Desktop alerts require browser permission and an open client.
+
+## Calls and bandwidth
+
+Join a voice room or use the phone button in a DM. You control camera and screen sharing separately. Select a tile to focus it. Disconnect to release all media devices. Screen sharing sends the picture only.
+
+Voice and video use WebRTC. Each participant sends to every other person in the room, so a five-person call needs four outgoing copies per speaker. The host handles call setup. Direct calls do not send media through the chat host. Some networks require a separate TURN relay.
+
+Open the bandwidth readout in the voice panel to estimate data usage per hour from the current upload and download rates. These figures come from the browser's media transport statistics. Network overhead, chat traffic and changing video content affect actual usage. **Low data video** reduces your outgoing camera and screen quality. On supported browsers, camera targets are capped at 1.5 Mbps per peer in normal mode or 300 kbps in low data mode. Screen targets are 2.5 Mbps or 650 kbps per peer. Actual rates adapt to the content and connection.
 
 ## Invite friends
 
@@ -23,7 +39,7 @@ The host panel can stop sharing, copy the sign-in address for existing members o
 
 ## Upgrade the Windows host
 
-Quit Meowcord from the notification area and back up the entire **data** folder privately. Extract the full 2.0.3 host ZIP to a new folder. Copy **data** beside the new **Meowcord.exe** before launching it. This preserves accounts, chats, uploads and any named tunnel settings. Friends can refresh the page and sign in again if the address changed.
+Quit Meowcord from the notification area and back up the entire **data** folder privately. Extract the full 2.1.0 host ZIP to a new folder. Copy **data** beside the new **Meowcord.exe** before launching it. This preserves accounts, chats, uploads and any named tunnel settings. Have everyone refresh the page. New friendships use additional database records, so keep the original backup for any rollback to 2.0.x.
 
 Upgrading from 2.0.0 or 2.0.1 removes sample profiles, scripted posts and unused example communities. Servers with invited friends, custom rooms or real conversations stay in place. Your own messages to a retired sample profile stay private. If all five example communities were unused, copy a fresh invitation from Friends after the upgrade.
 

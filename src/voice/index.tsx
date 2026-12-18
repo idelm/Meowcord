@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { CircleAlert, Maximize2, MonitorPlay, PhoneOff, ScreenShare, ScreenShareOff, Signal, Volume2, X } from 'lucide-react'
+import { CircleAlert, Maximize2, MonitorPlay, PhoneOff, ScreenShare, ScreenShareOff, Signal, Volume2, Video, VideoOff, X } from 'lucide-react'
 import type { Socket } from 'socket.io-client'
 import { VoiceRoom, type VoiceMember } from './VoiceRoom'
 import './voice.css'
@@ -25,6 +25,7 @@ export function useVoice({ socket, userId, members, onError, iceServers }: Optio
     join: room.join, leave: room.leave,
     toggleMute: room.toggleMute, toggleDeafen: room.toggleDeafen,
     toggleScreen: room.toggleScreen, resumeAudio: room.resumeAudio,
+    toggleCamera:room.toggleCamera, traffic:room.traffic, toggleEconomy:room.toggleEconomy,
   }
 }
 
@@ -41,7 +42,7 @@ export function VoicePanel({ voice, channelName, getName }: PanelProps) {
   const selected = voice.screens.find(screen => screen.track === watching)
   useEffect(() => { if (!selected) watch(null) }, [selected])
   if (!voice.channelId && !voice.connecting) return null
-  const label = (id: string) => id === voice.userId ? 'Your screen' : (getName?.(id) ?? 'Member') + '’s screen'
+  const label = (id: string,camera?:boolean) => (id === voice.userId ? 'Your ' : (getName?.(id) ?? 'Member') + '’s ') + (camera?'camera':'screen')
   return <section className="voice-panel" aria-label="Voice controls">
     <div className="voice-heading">
       <div>
@@ -58,17 +59,81 @@ export function VoicePanel({ voice, channelName, getName }: PanelProps) {
     {voice.playbackBlocked && !voice.deafened && <button onClick={voice.resumeAudio}>
       <Volume2 size={16} /> Enable audio
     </button>}
-    {voice.channelId && <button className={voice.sharing ? 'voice-stop' : undefined}
+    {voice.channelId && <>
+      <Traffic voice={voice}/>
+      <button className={voice.camera ? 'voice-stop' : undefined} disabled={voice.requestingCamera} onClick={voice.toggleCamera}>
+        {voice.camera ? <VideoOff size={16}/> : <Video size={16}/>}
+        {voice.camera ? 'Turn off camera' : 'Turn on camera'}
+      </button>
+      <button className={voice.sharing ? 'voice-stop' : undefined}
       disabled={voice.requestingScreen} onClick={voice.toggleScreen}>
       {voice.sharing ? <ScreenShareOff size={16} /> : <ScreenShare size={16} />}
       {voice.sharing ? 'Stop sharing' : 'Share screen'}
-    </button>}
-    {voice.screens.map(({ track, userId }) => <button key={userId} onClick={() => watch(track)}>
-      <MonitorPlay size={16} /> <span>{label(userId)}</span>
-    </button>)}
-    {selected && createPortal(<Screen title={label(selected.userId)} track={selected.track}
+    </button></>}
+    {!!voice.screens.length && <div className="voice-thumbs">
+      {voice.screens.map(({ track, userId,camera }) => <button key={track.id} title={label(userId,camera)} onClick={() => watch(track)}>
+        <Preview track={track}/><span>{label(userId,camera)}</span>
+      </button>)}
+    </div>}
+    {selected && createPortal(<Screen title={label(selected.userId,selected.camera)} track={selected.track}
       close={() => watch(null)} />, document.body)}
   </section>
+}
+
+export function Preview({track}:{track:MediaStreamTrack}) {
+  const player = useRef<HTMLVideoElement>(null)
+  useEffect(()=>{
+    const video=player.current!
+    video.srcObject=new MediaStream([track])
+    return ()=>{video.srcObject=null}
+  },[track])
+  return <video autoPlay playsInline muted ref={player}/>
+}
+function Traffic({voice}:{voice:Voice}) {
+  const [rate,setRate]=useState('Measuring…')
+  const [estimate,setEstimate]=useState('')
+  useEffect(()=>{
+    let done=false, timer:number, last=0
+    let prev:Awaited<ReturnType<Voice['traffic']>>=[]
+    const format=(bytes:number,ms:number)=>bytes*8/ms>=1000 ? (bytes*8/ms/1000).toFixed(1)+' Mbps' : Math.round(bytes*8/ms)+' kbps'
+    const sample=async()=>{
+      try {
+        const rows=await voice.traffic()
+        if(done)return
+        const now=performance.now()
+        let up=0, down=0
+        for(const row of rows) {
+          const p=prev.find(t=>t.id===row.id)
+          if(p){up+=Math.max(row.up-p.up,0);down+=Math.max(row.down-p.down,0)}
+        }
+        if(!rows.length) {
+          setRate('Waiting for others')
+          setEstimate('')
+        } else if(last){
+          const elapsed=now-last
+          setRate('↑ '+format(up,elapsed)+'   ↓ '+format(down,elapsed)+(rows.some(r=>r.relay)?' · Relay':''))
+          const hourly=(up+down)*3.6/elapsed
+          const volume=hourly>=1000 ? (hourly/1000).toFixed(2)+' GB' : Math.round(hourly)+' MB'
+          setEstimate('About '+volume+' per hour at this rate, including upload and download.')
+        }
+        prev=rows
+        last=now
+      } catch {if(!done)setRate('Stats unavailable')}
+      if(!done)timer=window.setTimeout(sample,2000)
+    }
+    void sample()
+    return ()=>{done=true;clearTimeout(timer)}
+  },[voice.traffic,voice.channelId])
+  return <div className="voice-traffic">
+    <details>
+      <summary title="Show estimated call data usage"><span>{rate}</span></summary>
+      <p>{estimate || 'Usage estimates appear when someone joins you.'}</p>
+      <p>Video goes to each participant. Low data video reduces the quality of your outgoing camera and screen share.</p>
+    </details>
+    <label title="Reduce outgoing camera and screen sharing quality">
+      <input type="checkbox" checked={voice.economy} onChange={voice.toggleEconomy}/>Low data video
+    </label>
+  </div>
 }
 
 function Screen({ track, title, close }: { track: MediaStreamTrack, title: string, close: () => void }) {

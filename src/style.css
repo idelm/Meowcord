@@ -648,6 +648,45 @@ img {
 .dm-entry b {
   margin-left: auto;
 }
+.request-count {
+  color: var(--rail);
+  background: var(--accent);
+  border: 3px solid var(--rail);
+  padding: 3px 6px;
+  position: absolute;
+  bottom: -4px;
+  right: 7px;
+  border-radius: 16px;
+  font-size: 11px;
+}
+.dm-entry .dm-name { min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+.group-avatar { display: grid; place-items: center; width: 34px; height: 34px; flex: none;
+  border-radius:50%; color:#e0dcff; background: #57508b }
+.find-chat { display:flex; align-items:center; gap:8px; border-radius:7px; width:100%;
+  background: var(--rail); color:var(--muted); padding:10px; font-size:13px; margin: 8px 0 14px }
+.find-chat:hover { color:var(--ink) }
+.friends-button { font-weight: 600; height:39px; gap:14px }
+.dm-heading { font-size:16px; margin:12px 0 0; border-top:1px solid var(--line); padding-top:6px }
+.dm-hint {color:var(--muted); margin:8px 12px; line-height:1.5; font-size:13px}
+.friends-nav { position:absolute; left:10px; top:12px; z-index:2 }
+.child-thread {
+  display:flex; align-items:center; gap:8px; margin:1px 0 1px 20px; padding:8px 10px; font-size:13px;
+  border-left:1px solid var(--line); color:var(--muted); width:calc(100% - 20px); border-radius:0 6px 6px 0;
+}
+.child-thread svg { flex:none }
+.child-thread span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.child-thread b { margin-left:auto; color:var(--ink) }
+.child-thread:hover { background:var(--hover); color:var(--ink) }
+.child-thread.current { color:var(--accent); background:var(--pink-soft); border-color:var(--accent) }
+@media (max-width:500px) {
+  .modal-settings .tabs button,.modal-channel .tabs button {padding:9px 4px; font-size:13px; min-width:0}
+}
+.filter-keys {display:flex; gap:6px; flex-wrap:wrap; margin:12px 0 16px}
+.filter-keys button {font: 600 12px 'Inter Variable',sans-serif; color:var(--muted);
+  background:var(--sidebar); border-radius:5px; padding:5px 8px}
+.filter-keys button:hover {color:var(--accent)}
+.modal .results .person-result {display:flex; align-items:center; gap:10px; overflow:hidden}
+.person-result small {color:var(--muted)}
 
 /* App bar and participants */
 .toolbar {

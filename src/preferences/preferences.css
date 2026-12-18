@@ -1,0 +1,226 @@
+/* Per-account reading and alert preferences */
+.mc-prefs {
+  font-size: 14px;
+  font-weight: 580;
+  color: var(--body);
+}
+.mc-prefs h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 19px 0 6px;
+}
+.mc-prefs small {
+  display: block;
+  font-weight: 450;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-top: 3px;
+}
+.mc-pref-themes { display: flex; gap: 7px; margin: 9px 0 18px }
+.mc-pref-themes button {
+  padding: 12px 4px;
+  flex: 1;
+  border: 1px solid var(--line);
+  gap: 7px;
+  font-size: 13px;
+  border-radius: 10px;
+  font-weight: inherit;
+}
+.mc-pref-themes button:hover { background: var(--hover) }
+.mc-pref-themes button[aria-pressed=true] {
+  background: var(--pink-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.mc-pref-font {
+  display: grid;
+  align-items: center;
+  gap: 6px;
+  grid-template-columns: 1fr auto;
+  margin-bottom: 7px;
+}
+.mc-pref-font output {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.modal .mc-pref-font input[type=range] {
+  cursor: pointer;
+  accent-color: var(--accent);
+  background: none;
+  border: 0;
+  grid-column: 1/-1;
+  padding: 0;
+  margin: 2px 0;
+}
+.modal .mc-pref-font input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.mc-pref-sample {
+  font-size: var(--mc-size,15.5px);
+  background: var(--sidebar);
+  font-weight: 440;
+  line-height: 1.45;
+  padding: 11px 13px;
+  grid-column: 1/-1;
+  border-radius: 8px;
+}
+.mc-pref-row {
+  width: 100%;
+  text-align: left;
+  gap: 18px;
+  justify-content: space-between;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: inherit;
+}
+.mc-pref-row i {
+  display: flex;
+  width: 37px;
+  flex: none;
+  border-radius: 16px;
+  padding: 3px;
+  background: #797688;
+  transition: background .15s;
+}
+.mc-pref-row b {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: #732147;
+  background: white;
+  display: grid;
+  place-items: center;
+  transition: transform .15s;
+}
+.mc-pref-row[aria-checked=true] i { background: var(--accent) }
+.mc-pref-row[aria-checked=true] b { transform: translateX(15px) }
+.mc-pref-row:disabled { opacity: .85 }
+.mc-prefs footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 14px;
+}
+.mc-prefs footer button {
+  gap: 5px;
+  flex: none;
+  font-size: 13px;
+  color: var(--accent);
+  padding: 6px 0;
+}
+.mc-prefs footer small { margin: 0 }
+@media (max-width: 440px) {
+  .modal .tabs:has(> button:nth-child(3)) { gap: 5px }
+  .modal .tabs:has(> button:nth-child(3)) > button { font-size: 13px; padding-inline: 6px; flex: 1 auto }
+}
+@media (max-width: 350px) {
+  .mc-pref-themes button { flex-direction: column }
+  .modal .modal-inner:has(.mc-prefs) { padding-inline: 14px }
+}
+
+/* Reading modes apply only inside the authenticated app. */
+:root[data-mc-size] .conversation :is(.body,.edit-box textarea,.write textarea) {
+  font-size: var(--mc-size);
+  line-height: 1.48;
+}
+:root[data-mc-compact] .conversation { --message-gap: 9px; --avatar-gap: 10px }
+:root[data-mc-compact] .post { grid-template-columns: 28px minmax(0,1fr) }
+:root[data-mc-compact] .post-avatar .avatar { width: 28px !important; height: 28px !important }
+:root[data-mc-compact] .post .byline { margin: 0; font-size: 13px; line-height: 18px }
+:root[data-mc-compact] .byline button { font-size: 14px }
+:root[data-mc-compact] .bend { width: 17px; margin-left: 13px }
+:root[data-mc-compact] .post.compact { margin-top: -6px }
+:root[data-mc-compact] .reactions { margin-top: 5px }
+:root[data-mc-reduced] *,
+:root[data-mc-reduced] *::before,
+:root[data-mc-reduced] *::after {
+  animation-duration: .001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* High-contrast light palette. Media, server artwork and the call stage
+   keep their own backgrounds. */
+:root[data-mc-theme=light] {
+  color-scheme: light;
+  --ink: #221e2c;
+  --body: #373445;
+  --muted: #635e72;
+  --faint: #706a7d;
+  --accent: #a32c61;
+  --rail: #e7e4ef;
+  --sidebar: #f2f1f7;
+  --panel: #f8f7fb;
+  --chat: #fff;
+  --input: #f1eff6;
+  --edge: #3b294f1a;
+  --line: #3b294f21;
+  --hover: #49316310;
+  --pink-soft: #ca3e7916;
+}
+[data-mc-theme=light] * { scrollbar-color: #4b3d5c38 transparent }
+[data-mc-theme=light] :is(.modal,.floating,.floating.gif-picker,.post-tools,.incoming-call,.perm-detail) {
+  --back: white;
+  background: white;
+  color: var(--ink);
+  border-color: var(--line);
+}
+[data-mc-theme=light] :is(.account,.friend-search,.friend-add form,.search-button,.gif-search,.account-summary,.account-key,.account-field input,.perm-grid,.perm-access,.modal .notice,.perm-confirm,.perm-panel .perm-log,.perm-chip,.mc-code,.file,.link-card,.scroll-button,.attachments > div) {
+  background: var(--input);
+  border-color: var(--line);
+  color: var(--body);
+}
+[data-mc-theme=light] .account { --back: var(--input); background: var(--rail) }
+[data-mc-theme=light] .modal :is(textarea,select,input:not([type=file],[type=checkbox],[type=color],[type=range])) {
+  background: var(--sidebar);
+  border-color: var(--line);
+  color: var(--ink);
+}
+[data-mc-theme=light] .modal :is(textarea,select,input):focus { border-color: var(--accent) }
+[data-mc-theme=light] :is(input,textarea,.write textarea)::placeholder { color: #706879 }
+[data-mc-theme=light] :is(.modal p,.modal form > label,.color-select,.account-field,.account-settings .account-link,.poll-heading,.body blockquote,.secondary,.tabs button,.friend-line .icon,.channel,.channel-name svg,.member small,.away .member,.icon,.actions .member-toggle.active,.byline time,.voice-panel,.voice-heading > div > div,.voice-panel small) { color: var(--muted) }
+[data-mc-theme=light] :is(.brand,.channel.unread,.channel.unread .channel-name svg,.group-title > button:hover,.icon:not(.danger):hover,.modal .account-settings .account-field) { color: var(--ink) }
+[data-mc-theme=light] :is(.banner,.gif-save,.gif-picker .gif-byline,.close-embed,.preview-video span,.toast,.form-notice,.connection-notice,.drop-zone,.voice-thumbs span) { color: #fff }
+[data-mc-theme=light] :is(.channel.selected,.channel.selected .icon,.channel.selected .channel-name svg,.dm-entry.selected,.tabs button[aria-pressed=true],.icon.active,.mark,.account-link,.friend-line .icon:hover,.voice-panel .voice-stop,.voice-heading > button) { color: var(--accent) }
+[data-mc-theme=light] :is(.icon.joined,.channel.joined,.member small svg,.friend-line .friend-accept:hover,.friend-add p[role=status],.account-settings .account-success,.poll-option.winner svg,.voice-heading strong,.account-key-status) { color: #026247 }
+[data-mc-theme=light] :is(.modal .warn,.server-menu button.warn,.icon.danger,.friend-line .friend-decline:hover,.friend-add p[role=alert],.account-settings .account-signout,.account-feedback,.poll-footer .poll-end,.perm-head .perm-remove:hover,.perm-buttons button:hover) { color: #ab2742 }
+[data-mc-theme=light] :is(.secondary,.tabs button,.reactions button,.reactions button.icon,.friend-line .icon,.gif-filters button,.perm-rail > button[aria-pressed=true],.friend-toolbar nav button[aria-pressed=true],.account-actions button:first-child,.voice-panel > button) {
+  background: var(--hover);
+  color: var(--body);
+}
+[data-mc-theme=light] :is(.tabs button[aria-pressed=true],.reactions button[aria-pressed=true],.gif-filters button[aria-pressed=true],.friend-primary[aria-pressed=true]) {
+  background: var(--pink-soft);
+  color: var(--accent);
+}
+[data-mc-theme=light] :is(.modal .primary:not(.destructive),.poll-footer .poll-submit,.write .send,.welcome button,.friend-primary:not([aria-pressed=true]),.friend-toolbar nav b,.connection-notice button,.home.current .server-art,.home:hover .server-art,.more:hover .server-art) {
+  background: var(--accent);
+  color: white;
+}
+[data-mc-theme=light] :is(.primary:not(.destructive),.write .send,.welcome button,.poll-submit,.friend-primary:not([aria-pressed=true])):enabled:hover { background: #862350; color: white }
+[data-mc-theme=light] :is(.home .server-art,.more .server-art,.server-art:not(.cafe,.game,.studio,.music,.leaf)) { background: white; color: var(--accent) }
+[data-mc-theme=light] .server-art.game { color: #fff }
+[data-mc-theme=light] .rail-item i { background: var(--ink) }
+[data-mc-theme=light] :is(.rail-sep,.write .divider) { background: var(--line) }
+[data-mc-theme=light] .gif-badge { background: var(--muted); color: white }
+[data-mc-theme=light] .icon:hover .gif-badge { background: var(--accent) }
+[data-mc-theme=light] :is(.replying,.attachments,.voice-panel) { background: #4c34560d }
+[data-mc-theme=light] .crown { color: #96670c }
+[data-mc-theme=light] :is(.member-info strong[style],.byline button[style],.profile-card h2[style],.quote strong[style],.replying strong[style],.results strong[style]) {
+  filter: brightness(.52);
+}
+[data-mc-theme=light] .poll-option i { background: var(--hover) }
+[data-mc-theme=light] .poll-option[aria-pressed=true] i { background: var(--pink-soft) }
+[data-mc-theme=light] .poll-option.winner i { background: #1eb39326 }
+[data-mc-theme=light] :is(.account-field small,.account-field em,.account-secret button,.topic-excerpt) { color: var(--muted) }
+[data-mc-theme=light] :is(.account-primary,.topic-primary,.topic-unread) { color: white; background: var(--accent) }
+[data-mc-theme=light] :is(.account-primary,.topic-primary):enabled:hover { background: #862350 }
+[data-mc-theme=light] .topic-card:hover { background: var(--pink-soft); border-color: var(--accent) }
+[data-mc-theme=light] :is(.thread-tools button:last-child:hover,.custom-row .custom-remove) { color: #ab2742 }
+@media (max-width: 410px) {
+  .modal .modal-inner:has(.mc-prefs) { padding: 18px }
+  .mc-prefs .mc-pref-row { padding: 9px 0 }
+  .mc-prefs h3 { margin: 14px 0 5px }
+}

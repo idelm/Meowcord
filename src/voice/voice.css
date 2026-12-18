@@ -1,4 +1,7 @@
 .voice-panel {
+  max-height: min(60dvh, 550px);
+  overflow: auto;
+  flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -41,6 +44,30 @@
 }
 
 .voice-panel > button { background: #ffffff0d }
+.voice-traffic {
+  display:grid; gap:7px; color:var(--muted); font-size:12px;
+  font-variant-numeric:tabular-nums; white-space:pre; letter-spacing:-0.2px;
+}
+.voice-traffic label {display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--body)}
+.voice-traffic input {accent-color:var(--accent); margin:0}
+.voice-traffic summary {cursor:pointer; font-weight:600; white-space:normal}
+.voice-traffic summary:hover {color:var(--accent)}
+.voice-traffic p {white-space:normal; line-height:1.45; margin:6px 0}
+.voice-thumbs { display:grid; gap:5px; grid-template-columns:repeat(auto-fit,minmax(87px,1fr)) }
+.voice-thumbs button { padding:0; border-radius:8px; position:relative; overflow:hidden; background:#121218 }
+.voice-thumbs video { width:100%; aspect-ratio:16/10; object-fit:contain; display:block }
+.voice-thumbs span {position:absolute; max-width:100%; bottom:0; left:0; padding:4px 6px; font-size:11px;
+  background:#11111bd9; border-top-right-radius:6px}
+.incoming-call { display:flex; align-items:center; gap:10px; padding:16px; width:min(382px,calc(100vw - 24px));
+  border-radius:17px; border:1px solid var(--line); background:#292936; box-shadow:0 12px 50px #08080c77;
+  position:fixed; z-index:20; top:14px; left:50%; transform:translateX(-50%) }
+.incoming-call div {display:grid; min-width:0; flex:1; gap:5px}
+.incoming-call small, .incoming-call strong {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.incoming-call small {color:var(--muted); font-size:13px}
+.incoming-call button {display:grid; place-items:center; border-radius:50%; width:37px;height:37px;flex:none;
+  color:#2c1929; background:#fa8999}
+.incoming-call button:last-child {background:#73e0ae}
+.incoming-call button:hover {filter:brightness(1.15)}
 .voice-panel button:hover, .voice-screen button:hover { background: #ffffff1a }
 .voice-panel button:disabled { opacity: .6; cursor: wait }
 .voice-panel .voice-stop, .voice-heading > button { color: #f59abc }

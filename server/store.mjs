@@ -8,6 +8,7 @@ export class Store {
   // Private account records stay out of user profiles and socket snapshots.
   accounts = new Map()
   sessions = new Map()
+  relationships = new Map()
   servers = new Map()
   channels = new Map()
   messages = new Map()

@@ -6,6 +6,7 @@ import {
   Hash,
   Inbox,
   MessageCircle,
+  MessagesSquare,
   Pin,
   Plus,
   Search,
@@ -17,6 +18,13 @@ import {
 import { Avatar, Icon, Members, ServerArt } from './Navigation'
 import { EmojiGrid } from './Composer'
 import { AccountSettings } from './accounts'
+import { FriendControls, NewGroup, GroupSettings, groupName } from './social'
+import { PermissionsPanel, ChannelAccessForm, channelAccessFields, RoleBadges, roleColor } from './permissions'
+import { mentionsUser } from './messaging/text'
+import { findMessages } from './find'
+import { Topics, ThreadForm } from './topics'
+import { Preferences } from './preferences'
+import { EmojiManager } from './custom'
 import { glyphsFor } from './Glyphs'
 import { fullDate, peer, preview, shortTime, statuses, upload, useApp, type User, type Overlay } from './model'
 
@@ -24,9 +32,9 @@ function SettingsTabs() {
   const [tab,set]=useState('Profile')
   return <>
     <div className="tabs">
-      {['Profile','Account'].map(t=><button key={t} type="button" aria-pressed={tab===t} onClick={()=>set(t)}>{t}</button>)}
+      {['Profile','Account','Preferences'].map(t=><button key={t} type="button" aria-pressed={tab===t} onClick={()=>set(t)}>{t}</button>)}
     </div>
-    {tab==='Profile'?<SettingsForm/>:<AccountSettings/>}
+    {tab==='Profile'?<SettingsForm/>:tab==='Preferences'?<Preferences/>:<AccountSettings/>}
   </>
 }
 
@@ -148,24 +156,27 @@ function SettingsForm() {
   )
 }
 function Profile({ user }: { user: User }) {
-  const { me, dm, show } = useApp()
+  const { me, dm, show, data, server } = useApp()
   const own = user.id === me.id
+  const blocked = data.relationships.some(r=>r.userId===user.id && r.status==='blocked')
   return (
     <div className="profile-card">
       <Avatar user={user} size={78} status />
-      <h2 style={{ color: user.color }}>{user.name}</h2>
+      <h2 style={{ color: roleColor(server,user.id) || user.color }}>{user.name}</h2>
       {user.username&&<p>@{user.username}</p>}
       <div>
         {user.status === 'offline' && !own ? 'Offline' : statuses[user.status]}
         {user.activity ? ' · ' + user.activity : ''}
       </div>
       {user.bio && <p>{user.bio}</p>}
+      <RoleBadges userId={user.id}/>
+      {!own && <FriendControls user={user}/>}
       {own ? (
         <button className="primary" onClick={() => show({ kind: 'settings' })}>
           <Settings />
           Edit profile
         </button>
-      ) : (
+      ) : !blocked && (
         <button className="primary" onClick={() => dm(user)}>
           <MessageCircle />
           Message
@@ -308,6 +319,7 @@ function ChannelForm({ overlay }: { overlay: Extract<Overlay, { kind: 'channel' 
   const { server, run, show, select, notify, data } = useApp()
   const { channel: c, category, voice } = overlay
   const [type, choose] = useState(c?.type || (voice ? 'voice' : 'text'))
+  const [forum, setForum] = useState(!!c?.forum)
   const [name, write] = useState(c?.name || '')
   const [topic, change] = useState(c?.topic || '')
   const [group, setGroup] = useState(c?.category || category || '')
@@ -321,8 +333,10 @@ function ChannelForm({ overlay }: { overlay: Extract<Overlay, { kind: 'channel' 
       id: c?.id,
       name: cleaned,
       type,
+      forum,
       topic,
       category: group,
+      ...channelAccessFields(e.currentTarget as HTMLFormElement),
     })
     if (r.ok) {
       if (!c && type === 'text') select(r.id!)
@@ -339,9 +353,10 @@ function ChannelForm({ overlay }: { overlay: Extract<Overlay, { kind: 'channel' 
         <div className="tabs">
           <button
             type="button"
-            aria-pressed={type === 'text'}
+            aria-pressed={type === 'text' && !forum}
             onClick={() => {
               choose('text')
+              setForum(false)
               setGroup('')
             }}
           >
@@ -353,11 +368,15 @@ function ChannelForm({ overlay }: { overlay: Extract<Overlay, { kind: 'channel' 
             aria-pressed={type === 'voice'}
             onClick={() => {
               choose('voice')
+              setForum(false)
               setGroup('')
             }}
           >
             <Volume2 />
             Voice
+          </button>
+          <button type="button" aria-pressed={forum} onClick={()=>{choose('text');setForum(true);setGroup('')}}>
+            <MessagesSquare/> Forum
           </button>
         </div>
       )}
@@ -365,8 +384,7 @@ function ChannelForm({ overlay }: { overlay: Extract<Overlay, { kind: 'channel' 
         Channel name
         <input autoFocus required maxLength={64} value={name} onChange={(e) => write(e.target.value)} />
       </label>
-      {!c && (
-        <label>
+      <label>
           Category
           <input
             value={group}
@@ -374,20 +392,20 @@ function ChannelForm({ overlay }: { overlay: Extract<Overlay, { kind: 'channel' 
             placeholder={type === 'text' ? 'Text Channels' : 'Voice Channels'}
             onChange={(e) => setGroup(e.target.value)}
           />
-        </label>
-      )}
+      </label>
       {type === 'text' && (
         <label>
           Topic
           <input value={topic} maxLength={300} onChange={(e) => change(e.target.value)} />
         </label>
       )}
+      <ChannelAccessForm channel={c} voice={type==='voice'}/>
       <button className="primary" disabled={busy}>
         {c ? 'Save changes' : 'Create channel'}
       </button>
       {c &&
         (c.type === 'voice' ||
-          data.channels.some((x) => x.serverId === c.serverId && x.type === 'text' && x.id !== c.id)) && (
+          data.channels.some((x) => x.serverId === c.serverId && x.type === 'text' && !x.privateRoleIds && !x.parentId && !x.forum && x.id !== c.id)) && (
           <button
             type="button"
             className="warn"
@@ -400,12 +418,15 @@ function ChannelForm({ overlay }: { overlay: Extract<Overlay, { kind: 'channel' 
   )
 }
 function Results({ kind }: { kind: 'search' | 'inbox' | 'pins' }) {
-  const { data, me, users, messages, select, unread, read, run } = useApp()
+  const { data, me, users, messages, select, unread, read, run, show, canPost } = useApp()
   const [query, set] = useState('')
+  const [mentions, setMentions] = useState(false)
+  const searchInput = useRef<HTMLInputElement>(null)
   const needle = query.trim().toLowerCase()
   const channelName = (id: string) => {
     const c = data.channels.find((ch) => ch.id === id)!
-    if (c.type === 'dm') return '@' + users[peer(c, me.id)].name
+    if (c.group) return groupName(c,users,me.id)
+    if (c.type === 'dm') return '@' + (users[peer(c, me.id)]?.name || 'Private conversation')
     return data.servers.find((s) => s.id === c.serverId)?.name + ' · #' + c.name
   }
   const channels =
@@ -414,16 +435,17 @@ function Results({ kind }: { kind: 'search' | 'inbox' | 'pins' }) {
           .filter((c) => c.type !== 'voice' && channelName(c.id).toLowerCase().includes(needle))
           .slice(0, needle ? 10 : 4)
       : []
+  const people = kind === 'search' && needle
+    ? data.users.filter(u=>[u.name, '@'+u.username].some(v=>v.toLowerCase().includes(needle))).slice(0,4) : []
   const results =
     kind === 'pins'
       ? messages.filter((m) => m.pinned)
       : kind === 'inbox'
-        ? Object.keys(unread).flatMap((id) =>
+        ? mentions ? data.messages.filter(m=>m.authorId!==me.id && mentionsUser(m.text,me))
+        : Object.keys(unread).flatMap((id) =>
             data.messages.filter((m) => m.channelId === id && m.authorId !== me.id).slice(-unread[id]),
           )
-        : data.messages.filter((m) =>
-            (users[m.authorId].name + ' ' + preview(m)).toLowerCase().includes(needle),
-          )
+        : findMessages(data,users,needle)
   return (
     <>
       {kind === 'search' && (
@@ -432,18 +454,35 @@ function Results({ kind }: { kind: 'search' | 'inbox' | 'pins' }) {
           <input
             autoFocus
             type="search"
+            ref={searchInput}
             placeholder="Search channels, people and messages"
             value={query}
             onChange={(e) => set(e.target.value)}
           />
         </div>
       )}
-      {kind === 'inbox' && results.length > 0 && (
+      {kind==='search' && <div className="filter-keys">
+        {['from:', 'in:', 'mentions:', 'has:file', 'has:poll', 'before:', 'after:', 'is:pinned'].map(token=>
+          <button key={token} onClick={()=>{
+            set(q => (q.trim() ? q.trim()+' ' : '') + token)
+            searchInput.current?.focus()
+          }}>{token}</button>)}
+      </div>}
+      {kind==='inbox' && <div className="tabs">
+        <button aria-pressed={!mentions} onClick={()=>setMentions(false)}>Unread</button>
+        <button aria-pressed={mentions} onClick={()=>setMentions(true)}>Mentions</button>
+      </div>}
+      {kind === 'inbox' && !mentions && results.length > 0 && (
         <button className="mark" onClick={() => read(Object.keys(unread))}>
           Mark all as read
         </button>
       )}
       <div className="results">
+        {people.length>0 && <h3>People</h3>}
+        {people.map(user=><button key={user.id} className="person-result" onClick={()=>show({kind:'profile',user})}>
+          <Avatar user={user} size={24} status/>{user.name} <small>@{user.username}</small>
+        </button>)}
+        {channels.length>0 && <h3>Conversations</h3>}
         {channels.map((c) => (
           <button key={c.id} onClick={() => select(c.id)}>
             {channelName(c.id)}
@@ -465,19 +504,19 @@ function Results({ kind }: { kind: 'search' | 'inbox' | 'pins' }) {
                 </span>
                 <span>{glyphsFor(preview(m))}</span>
               </button>
-              {kind === 'pins' && (
+              {kind === 'pins' && canPost && (
                 <Icon label="Unpin message" onClick={() => run('pin', { id: m.id })}>
                   <X size={16} />
                 </Icon>
               )}
             </div>
           ))}
-        {!results.length && !channels.length && (
+        {!results.length && !channels.length && !people.length && (
           <div className="empty">
             {kind === 'inbox' ? (
               <>
                 <Inbox />
-                You’re all caught up.
+                  {mentions ? 'No mentions yet.' : 'You’re all caught up.'}
               </>
             ) : kind === 'pins' ? (
               <>
@@ -497,7 +536,7 @@ function Results({ kind }: { kind: 'search' | 'inbox' | 'pins' }) {
   )
 }
 export function Dialogs({ toast }: { toast: string }) {
-  const { overlay, show, run, server } = useApp()
+  const { overlay, show, run, server, users, channel } = useApp()
   const ref = useRef<HTMLDialogElement>(null)
   const close = () => show(null)
   useEffect(() => {
@@ -510,13 +549,33 @@ export function Dialogs({ toast }: { toast: string }) {
   let title = '',
     body: ReactNode
   switch (overlay.kind) {
+    case 'threads':
+      title = 'Threads'
+      body = <Topics/>
+      break
+    case 'threadForm':
+      title = channel.forum ? 'New post' : 'Create thread'
+      body = <ThreadForm sourceId={overlay.sourceId}/>
+      break
+    case 'permissions':
+      title = 'Roles & moderation'
+      body = server ? <PermissionsPanel/> : null
+      break
+    case 'newGroup':
+      title = 'New group DM'
+      body = <NewGroup/>
+      break
+    case 'groupSettings':
+      title = 'Manage group'
+      body = channel.group ? <GroupSettings/> : null
+      break
     case 'settings':
       title = 'User settings'
       body = <SettingsTabs />
       break
     case 'profile':
       title = 'Profile'
-      body = <Profile user={overlay.user} />
+      body = users[overlay.user.id] ? <Profile user={users[overlay.user.id]} /> : <p>Profile unavailable.</p>
       break
     case 'channel':
       title = overlay.channel ? 'Edit channel' : 'Create a channel'
@@ -528,7 +587,7 @@ export function Dialogs({ toast }: { toast: string }) {
       break
     case 'manage':
       title = 'Server settings'
-      body = <ServerForm edit />
+      body = <><ServerForm edit /><EmojiManager/></>
       break
     case 'remove': {
       const action = {
@@ -563,8 +622,8 @@ export function Dialogs({ toast }: { toast: string }) {
       body = <Invite />
       break
     case 'members':
-      title = server ? 'Members' : 'New message'
-      body = <Members all={!server} />
+      title = 'Members'
+      body = <Members />
       break
     case 'newDm':
       title = 'New message'

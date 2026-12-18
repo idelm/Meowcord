@@ -74,6 +74,57 @@ async function fixture(t) {
   return { auth, client, setupKey, get url() { return url }, restart: async () => { await close(); await start() } }
 }
 
+test('Threads follow the parent ACL across edits, archives, reconnects and deletion', async t => {
+  const host=await fixture(t)
+  const a=await host.client(), b=await host.client()
+  const serverId=a.state.servers[0].id
+  const main=a.state.channels.find(c=>c.type==='text')
+  const {id:parentId}=await a.sendOk('createChannel',{serverId,name:'planning',type:'text'})
+  const {id:sourceId}=await b.sendOk('send',{channelId:parentId,text:'Which day?'})
+  const {id}=await b.sendOk('createThread',{parentId,name:'Friday',sourceId,text:'Friday works'})
+  await b.reject('createThread',{parentId,name:'Duplicate',sourceId})
+  await a.reject('createThread',{parentId:main.id,name:'Different room',sourceId})
+  await a.reject('createThread',{parentId:id,name:'Nested'})
+  await a.reject('editChannel',{id,name:'Rename using wrong method'})
+  await b.sendOk('editThread',{id,archived:true})
+  await a.reject('send',{channelId:id,text:'Archive bypass'})
+  await b.reject('createPoll',{channelId:id,question:'Best day?',options:['A','B']})
+  await b.sendOk('editThread',{id,archived:false})
+  await a.sendOk('editChannel',{id:parentId,readOnly:true})
+  await b.reject('send',{channelId:id,text:'Read-only bypass'})
+  await a.sendOk('editChannel',{id:parentId,privateRoleIds:[]})
+  await b.reject('typing',{channelId:id,active:true})
+  await b.reject('deleteThread',{id})
+  assert.ok(!b.state.channels.some(c=>c.id===id))
+  assert.ok(!b.state.messages.some(m=>m.channelId===id))
+  await a.reject('deleteChannel',{id:main.id})
+  await host.restart()
+  const owner=await host.client(a.cookie), guest=await host.client(b.cookie)
+  assert.ok(owner.state.channels.some(c=>c.id===id && c.parentId===parentId))
+  assert.ok(!guest.state.channels.some(c=>c.id===id))
+  await owner.sendOk('deleteChannel',{id:parentId})
+  assert.ok(!owner.state.channels.some(c=>c.id===id))
+  assert.ok(!owner.state.messages.some(m=>m.channelId===id))
+})
+
+test('Forum posts require a body, are author-managed and never replace the public chat', async t => {
+  const host=await fixture(t)
+  const owner=await host.client(), guest=await host.client()
+  const serverId=owner.state.servers[0].id
+  const main=owner.state.channels.find(c=>c.type==='text')
+  const {id:parentId}=await owner.sendOk('createChannel',{serverId,type:'text',name:'ideas',forum:true})
+  await owner.reject('deleteChannel',{id:main.id})
+  await owner.reject('editChannel',{id:main.id,privateRoleIds:[]})
+  await owner.reject('send',{channelId:parentId,text:'No title'})
+  await guest.reject('createThread',{parentId,name:'Empty'})
+  const {id}=await owner.sendOk('createThread',{parentId,name:'An idea',text:'Game night'})
+  await guest.reject('editThread',{id,name:'Changed'})
+  await guest.sendOk('send',{channelId:id,text:'Sure'})
+  await guest.reject('deleteThread',{id})
+  await owner.sendOk('deleteThread',{id})
+  assert.ok(!owner.state.messages.some(m=>m.channelId===id))
+})
+
 test('Only registered people appear in a fresh, message-free Friends server', async t => {
   const { client } = await fixture(t)
   const owner = await client(undefined, true)

@@ -7,9 +7,10 @@ export type VoiceMember = {
   socketId?: string
   joinId?: string
   sharing?: boolean
+  camera?: boolean
 }
 
-type Screen = { userId: string, track: MediaStreamTrack }
+type Screen = { userId: string, track: MediaStreamTrack, camera?: boolean }
 
 type Snapshot = {
   channelId: string | null
@@ -20,6 +21,9 @@ type Snapshot = {
   sharing: boolean
   requestingMic: boolean
   requestingScreen: boolean
+  requestingCamera: boolean
+  camera: boolean
+  economy: boolean
   playbackBlocked: boolean
   connectionIssue: boolean
   screens: Screen[]
@@ -40,18 +44,21 @@ export class VoiceRoom {
   private joinId?: string
   private microphone: MediaStreamTrack | null = null
   private screen: MediaStreamTrack | null = null
+  private camera: MediaStreamTrack | null = null
   private stopMeter: (() => void) | null = null
   private wantsMute = false
   private state: Snapshot = {
     channelId: null, connecting: null, muted: false, deafened: false,
     speaking: false, sharing: false, requestingMic: false, requestingScreen: false,
     playbackBlocked: false, connectionIssue: false, screens: [],
+    requestingCamera: false, camera: false, economy: false,
   }
   onError: (message: string) => void = () => {}
 
   constructor(socket?: Socket | null, userId?: string | null) {
     this.socket = socket
     this.userId = userId ?? ''
+    this.state.economy = localStorage.getItem('meowcord-low-data:'+this.userId)==='1'
   }
 
   subscribe = (listener: () => void) => {
@@ -130,6 +137,8 @@ export class VoiceRoom {
         changed: this.peerChanged,
         microphone: () => this.microphone,
         screen: () => this.screen,
+        camera: () => this.camera,
+        economy: () => this.state.economy,
         deafened: this.state.deafened,
       })
       this.peers.set(userId, peer)
@@ -145,6 +154,7 @@ export class VoiceRoom {
   private peerChanged = () => {
     const screens: Screen[] = []
     if (this.screen) screens.push({ userId: this.userId, track: this.screen })
+    if (this.camera) screens.push({ userId: this.userId, track: this.camera, camera: true })
     let playbackBlocked = false
     let connectionIssue = false
     for (const [userId, peer] of this.peers) {
@@ -152,6 +162,9 @@ export class VoiceRoom {
       connectionIssue ||= peer.state === 'failed' || peer.state === 'disconnected'
       if (peer.video && this.members.some(m => m.userId === userId && m.sharing)) {
         screens.push({ userId, track: peer.video })
+      }
+      if (peer.camera && this.members.some(m=>m.userId===userId && m.camera)) {
+        screens.push({userId, track:peer.camera, camera:true})
       }
     }
     const prev = this.state
@@ -172,7 +185,7 @@ export class VoiceRoom {
     this.update({ connecting: channelId })
     try {
       const result = await this.socket.timeout(8000).emitWithAck('voice', {
-        channelId, muted: true, deafened: this.state.deafened, speaking: false, sharing: false,
+        channelId, muted: true, deafened: this.state.deafened, speaking: false, sharing: false, camera:false,
       })
       if (session !== this.session) return
       if (!result?.ok) {
@@ -202,20 +215,22 @@ export class VoiceRoom {
     this.microphone = null
     this.screen?.stop()
     this.screen = null
+    this.camera?.stop()
+    this.camera = null
     this.peers.forEach(peer => peer.close())
     this.peers.clear()
     this.pendingSignals.clear()
     this.update({
       connecting: null, channelId: null, speaking: false, sharing: false,
       muted: this.wantsMute || this.state.deafened, requestingMic: false,
-      requestingScreen: false, playbackBlocked: false, connectionIssue: false, screens: [],
+      requestingScreen: false, requestingCamera:false, camera:false, playbackBlocked: false, connectionIssue: false, screens: [],
     })
   }
 
   private announce() {
-    const { channelId, muted, deafened, speaking, sharing } = this.state
+    const { channelId, muted, deafened, speaking, sharing, camera } = this.state
     if (channelId && this.socket?.connected) {
-      this.socket.emit('voice', { channelId, muted, deafened, speaking, sharing })
+      this.socket.emit('voice', { channelId, muted, deafened, speaking, sharing, camera })
     }
   }
 
@@ -303,6 +318,52 @@ export class VoiceRoom {
     } catch { /* Voice works without a volume meter. */ }
   }
 
+  traffic = async () => Promise.all([...this.peers.entries()].map(async ([id,peer]) => ({
+    id:id+':'+peer.joinId, ...await peer.traffic()
+  })))
+
+  private cameraQuality():MediaTrackConstraints {
+    return this.state.economy
+      ? {width:{ideal:480},height:{ideal:270},frameRate:{ideal:15,max:15}}
+      : {width:{ideal:1280},height:{ideal:720},frameRate:{ideal:24,max:30}}
+  }
+
+  toggleEconomy = () => {
+    const economy = !this.state.economy
+    this.update({economy})
+    localStorage.setItem('meowcord-low-data:'+this.userId,economy?'1':'0')
+    this.peers.forEach(p=>p.syncTracks())
+    this.camera?.applyConstraints(this.cameraQuality()).catch(()=>{})
+    this.screen?.applyConstraints({frameRate:{max:economy?10:30}}).catch(()=>{})
+  }
+
+  toggleCamera = async () => {
+    if (!this.state.channelId || this.state.requestingCamera) return
+    if (this.camera) return this.setCamera(null)
+    const session = this.session
+    this.update({requestingCamera:true})
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({video:this.cameraQuality(),audio:false})
+      const [track] = stream.getVideoTracks()
+      if (session!==this.session) return track.stop()
+      track.onended=()=>{if(this.camera===track)this.setCamera(null)}
+      this.setCamera(track)
+    } catch {
+      if(session===this.session) this.onError('Cannot open the camera. Check your device and browser permissions.')
+    } finally {
+      if(session===this.session) this.update({requestingCamera:false})
+    }
+  }
+
+  private setCamera(track:MediaStreamTrack|null) {
+    this.camera?.stop()
+    this.camera = track
+    this.peers.forEach(p=>p.syncTracks())
+    this.update({camera:!!track})
+    this.peerChanged()
+    this.announce()
+  }
+
   toggleScreen = async () => {
     if (!this.state.channelId || this.state.requestingScreen) return
     if (this.screen) return this.setScreen(null)
@@ -311,7 +372,7 @@ export class VoiceRoom {
     this.update({ requestingScreen: true })
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 24, max: 30 } }, audio: false,
+        video: { frameRate: this.state.economy ? {ideal:10,max:10} : { ideal:24,max:30 } }, audio: false,
       })
       const [track] = stream.getVideoTracks()
       if (session !== this.session) return track.stop()

@@ -14,11 +14,13 @@ type Options = {
   changed: () => void
   microphone: () => MediaStreamTrack | null
   screen: () => MediaStreamTrack | null
+  camera: () => MediaStreamTrack | null
+  economy: () => boolean
   deafened: boolean
 }
 
-// Each pair has a single offerer and permanent audio + video slots. Starting
-// a screen share or granting mic permission doesn't need a second negotiation.
+// Stable transceiver order means screen sharing and the camera can coexist
+// without renegotiating or interrupting voice when a track starts or stops.
 export class Peer {
   readonly joinId?: string
   private readonly pc: RTCPeerConnection
@@ -30,6 +32,7 @@ export class Peer {
   private failed = false
   playbackBlocked = false
   video: MediaStreamTrack | null = null
+  camera: MediaStreamTrack | null = null
 
   constructor(options: Options) {
     this.pc = new RTCPeerConnection({iceServers: options.iceServers || []})
@@ -42,13 +45,15 @@ export class Peer {
       }
     }
     this.pc.onconnectionstatechange = options.changed
-    this.pc.ontrack = ({ track }) => {
+    this.pc.ontrack = ({ track, transceiver }) => {
       if (this.closed) return
       if (track.kind === 'audio') {
         this.audio.srcObject = new MediaStream([track])
         void this.play()
       } else {
-        this.video = track
+        const videos = this.pc.getTransceivers().filter(t=>t.receiver.track.kind==='video')
+        if (transceiver===videos[0]) this.video = track
+        else this.camera = track
         options.changed()
       }
     }
@@ -85,11 +90,36 @@ export class Peer {
   }
 
   private async replace() {
+    let video = 0
     for (const slot of this.pc.getTransceivers()) {
-      const track = slot.receiver.track.kind === 'audio'
-        ? this.options.microphone() : this.options.screen()
+      const audio = slot.receiver.track.kind === 'audio'
+      const screen = !audio && video++ === 0
+      const track = audio ? this.options.microphone() : screen ? this.options.screen() : this.options.camera()
       if (slot.sender.track !== track) await slot.sender.replaceTrack(track)
+      if (!audio && track) {
+        const p = slot.sender.getParameters()
+        if (!p.encodings?.length) continue
+        const cap = this.options.economy() ? (screen ? 650000 : 300000) : (screen ? 2500000 : 1500000)
+        if (p.encodings[0].maxBitrate !== cap) {
+          p.encodings[0].maxBitrate = cap
+          // Some clients negotiate tracks but do not implement bitrate controls.
+          try { await slot.sender.setParameters(p) } catch { /* Adaptive bitrate remains active. */ }
+        }
+      }
     }
+  }
+
+  async traffic() {
+    let up = 0, down = 0, relay = false
+    const stats = await this.pc.getStats()
+    stats.forEach(row => {
+      if (row.type !== 'transport') return
+      up += row.bytesSent || 0
+      down += row.bytesReceived || 0
+      const pair = stats.get(row.selectedCandidatePairId)
+      relay ||= !!pair && [pair.localCandidateId,pair.remoteCandidateId].some(id=>stats.get(id)?.candidateType==='relay')
+    })
+    return {up, down, relay}
   }
 
   syncTracks() {
@@ -104,6 +134,7 @@ export class Peer {
   offer() {
     this.run(async () => {
       this.pc.addTransceiver('audio', { direction: 'sendrecv' })
+      this.pc.addTransceiver('video', { direction: 'sendrecv' })
       this.pc.addTransceiver('video', { direction: 'sendrecv' })
       await this.replace()
       await this.describe(await this.pc.createOffer())

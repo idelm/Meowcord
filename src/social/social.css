@@ -1,0 +1,227 @@
+.friends-page {
+  display: flex;
+  flex-direction: column;
+  grid-column: 2/-1;
+  grid-row: 1/-1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--chat);
+}
+.friend-toolbar,
+.friend-toolbar h2,
+.friend-toolbar nav,
+.friend-toolbar nav button,
+.friend-primary,
+.friend-search,
+.friend-add form,
+.friend-add p[role="status"],
+.friend-line,
+.friend-identity,
+.friend-actions,
+.group-heading,
+.group-options > label,
+.group-options > div {
+  display: flex;
+  align-items: center;
+}
+.friend-toolbar {
+  min-height: var(--bar);
+  padding-inline: 24px 18px;
+  border-bottom: 1px solid var(--line);
+  gap: 14px;
+}
+.friend-toolbar h2 {
+  font: 720 16px 'Inter Variable', sans-serif;
+  letter-spacing: -.3px;
+  gap: 10px;
+  border-right: 1px solid var(--line);
+  padding-right: 21px;
+}
+.friend-toolbar h2 svg { color: var(--muted) }
+.friend-toolbar nav { gap: 4px }
+.friend-toolbar nav button {
+  padding: 7px 12px;
+  gap: 7px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 580;
+}
+.friend-toolbar nav button:hover { background: var(--hover); color: var(--ink) }
+.friend-toolbar nav button[aria-pressed="true"] { color: var(--ink); background: #ffffff15 }
+.friend-toolbar nav b {
+  display: inline-grid;
+  place-items: center;
+  padding-inline: 4px;
+  min-width: 18px;
+  height: 18px;
+  color: #372333;
+  font-size: 12px;
+  background: var(--accent);
+  border-radius: 10px;
+}
+.friend-primary {
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #352033;
+  font-size: 14px;
+  gap: 7px;
+  font-weight: 690;
+  padding: 8px 13px;
+}
+.friend-primary:not(:disabled):hover { background: #ffb9d5 }
+.friend-primary[aria-pressed="true"] { background: var(--pink-soft); color: var(--accent) }
+.friend-toolbar .icon { margin-left: auto }
+.friend-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.friend-content {
+  max-width: 1120px;
+  padding: clamp(18px, 2.5vw, 36px);
+  margin-inline: auto;
+}
+.friend-search,
+.friend-add form {
+  color: var(--muted);
+  border-radius: 9px;
+  background: #191921;
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+  gap: 12px;
+  font-size: 14px;
+}
+.friend-search:focus-within,
+.friend-add form:focus-within { border-color: var(--accent) }
+.friend-search input,
+.friend-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+  border: 0;
+}
+.friend-search input::placeholder,
+.friend-add input::placeholder { color: var(--muted) }
+.friend-content h3 { margin: 24px 0 12px }
+.friend-empty {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: min(18vh, 150px) 14px 24px;
+}
+.friend-empty h2 {
+  font-size: 21px;
+  color: var(--body);
+}
+.friend-add p,
+.friend-add p[role="status"] {
+  margin: 9px 0 20px;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.friend-add p strong { color: var(--body) }
+.friend-add form { padding: 8px 9px 8px 16px }
+.friend-add input { padding-block: 8px }
+.friend-add p[role="status"] {
+  flex-wrap: wrap;
+  gap: 6px;
+  color: #8de2c2;
+}
+.friend-add p[role="status"] button { color: var(--ink); text-decoration: underline }
+.friend-add p[role="alert"] { color: #ff969f }
+.friend-line {
+  border-top: 1px solid var(--line);
+  gap: 10px;
+  min-height: 70px;
+  padding-right: 4px;
+}
+.friend-line:hover,
+.friend-line:focus-within {
+  background: var(--hover);
+  box-shadow: 9px 0 var(--hover), -9px 0 var(--hover);
+  border-radius: 9px;
+  border-color: transparent;
+}
+.friend-identity {
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 11px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.friend-identity > span:last-child { display: grid; min-width: 0; gap: 4px }
+.friend-identity strong,
+.friend-identity > span:last-child > span,
+.group-options > * > span:not(.avatar) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friend-identity strong { font-size: 15px; font-weight: 640 }
+.friend-identity small,
+.friend-identity > span:last-child > span,
+.group-options small,
+.group-count {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 450;
+}
+.friend-identity small, .group-options small { margin-left: 4px }
+.friend-line .icon { background: var(--rail); border-radius: 50%; color: #d3d0dc; width: 37px; height: 37px }
+.friend-line .icon:hover { color: var(--accent); background: #1e1e28 }
+.friend-line .friend-accept:hover { color: #8de2c2 }
+.friend-line .friend-decline:hover { color: #ff969f }
+.friend-actions { margin-top: 12px; gap: 8px; flex-wrap: wrap; justify-content: center }
+.friend-actions .secondary { flex: 1 0 auto; padding-inline: 10px }
+.group-options {
+  max-height: min(37dvh, 325px);
+  margin-top: 10px;
+  overflow: auto;
+}
+.group-options > label, .group-options > div {
+  gap: 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  padding: 8px;
+}
+.group-options > label { cursor: pointer }
+.group-options > label:hover { background: var(--hover) }
+.group-options > label:has(:checked) { background: var(--pink-soft) }
+.group-options > * > :last-child { margin-left: auto; flex: none }
+.group-options input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer }
+.group-count { text-align: right; margin-top: 10px }
+.group-heading { margin-top: 22px; justify-content: space-between }
+.group-heading .secondary, .friend-line .secondary { padding: 8px 10px; font-size: 13px }
+@media (max-width: 1040px) {
+  .friend-toolbar { flex-wrap: wrap; padding: 10px 18px 8px; gap: 9px }
+  .friend-toolbar h2 { border: 0; padding: 0; margin-right: auto }
+  .friend-toolbar .icon { margin-left: 0 }
+  .friend-toolbar nav { order: 1; width: 100%; overflow-x: auto; padding: 2px }
+}
+@media (max-width: 810px) {
+  .friends-page { grid-column: 1/-1 }
+  .friend-toolbar h2 { padding-left: 36px }
+}
+@media (max-width: 520px) {
+  .friend-toolbar { padding: 11px 12px 7px }
+  .friend-toolbar h2 svg { display: none }
+  .friend-toolbar nav { justify-content: space-between; gap: 0 }
+  .friend-toolbar nav button { padding: 7px 9px; font-size: 13px }
+  .friend-primary { font-size: 13px; padding: 8px 10px }
+  .friend-add form { flex-wrap: wrap; gap: 6px; padding: 12px }
+  .friend-add input, .friend-add form .friend-primary { flex-basis: 100% }
+  .friend-line { gap: 6px; padding: 0 }
+  .friend-identity { gap: 9px }
+  .friend-identity small { display: block; margin: 2px 0 0 }
+  .friend-identity strong { white-space: normal; overflow-wrap: anywhere }
+  .friend-identity > span:last-child > span { font-size: 12px }
+}
