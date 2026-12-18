@@ -1,0 +1,136 @@
+import { createContext, useContext } from 'react'
+import { io } from 'socket.io-client'
+import type { Voice } from './voice'
+
+export type User = {
+  id: string
+  username?: string
+  name: string
+  avatar: string
+  color: string
+  status: 'online' | 'idle' | 'dnd' | 'offline'
+  activity: string
+  bio: string
+  sample?: boolean
+}
+export type Server = {
+  id: string
+  name: string
+  memberIds: string[]
+  ownerId: string
+  icon: string
+  banner: string
+  invite?: string
+}
+export type Channel = {
+  id: string
+  serverId: string | null
+  name: string
+  topic: string
+  type: 'text' | 'voice' | 'dm'
+  category: string
+  memberIds?: string[]
+}
+export type Attachment = { url: string; name: string; type: string; size: number }
+export type Message = {
+  id: string
+  channelId: string
+  authorId: string
+  text: string
+  replyTo?: string
+  createdAt: number
+  editedAt?: number
+  reactions: Record<string, string[]>
+  pinned: boolean
+  attachments: Attachment[]
+}
+export type VoiceMember = {
+  userId: string
+  channelId: string
+  muted: boolean
+  deafened: boolean
+  speaking: boolean
+  sharing: boolean
+  socketId: string
+}
+export type Snapshot = {
+  meId: string
+  publicUrl: string
+  starterId: string
+  iceServers: RTCIceServer[]
+  users: User[]
+  servers: Server[]
+  channels: Channel[]
+  messages: Message[]
+  voice: VoiceMember[]
+}
+export type Overlay =
+  | { kind: 'profile'; user: User }
+  | { kind: 'channel'; channel?: Channel; category?: string; voice?: boolean }
+  | { kind: 'photo'; file: Attachment }
+  | { kind: 'delete'; message: Message }
+  | { kind: 'reaction'; messageId: string }
+  | { kind: 'server'; invite?: string }
+  | { kind: 'settings' | 'members' | 'newDm' | 'invite' | 'pins' | 'search' | 'inbox' | 'manage' }
+  | { kind: 'remove'; target: 'deleteChannel' | 'leaveServer' | 'deleteServer'; id: string; name: string }
+
+type Result = { ok: boolean; id?: string; error?: string; channelId?: string }
+export type AppState = {
+  data: Snapshot
+  me: User
+  server?: Server
+  channel: Channel
+  users: Record<string, User>
+  messages: Message[]
+  members: User[]
+  dmUser?: User
+  voice: Voice
+  overlay: Overlay | null
+  show: (m: Overlay | null) => void
+  notify: (s: string) => void
+  run: (event: string, payload: object) => Promise<Result>
+  select: (id: string, messageId?: string) => void
+  dm: (user: User) => void
+  unread: Record<string, number>
+  read: (ids: string[]) => void
+  muted: string[]
+  toggleMute: () => void
+  target?: string
+  clearTarget: () => void
+  samples: boolean
+  setSamples: (visible: boolean) => void
+  showPreviews: boolean
+  setPreviews: (value:boolean)=>void
+}
+export const Context = createContext<AppState>(null!)
+export const useApp = () => useContext(Context)
+export const socket = io({
+  autoConnect: false,
+  auth: { voiceUpdates: true },
+  transports: ['websocket'],
+})
+export const statuses = { online: 'Online', idle: 'Idle', dnd: 'Do not disturb', offline: 'Invisible' }
+export const peer = (c: Channel, me: string) => c.memberIds?.find((id) => id !== me) || ''
+export const preview = (m: Message) => m.text || m.attachments.map((a) => a.name).join(', ')
+export const shortTime = (time: number) =>
+  new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+export const fullDate = (time: number) =>
+  new Date(time).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+export const filesize = (size: number) =>
+  size < 1024
+    ? size + ' B'
+    : size < 1048576
+      ? Math.ceil(size / 1024) + ' KB'
+      : (size / 1048576).toFixed(1) + ' MB'
+export async function upload(file: File): Promise<Attachment> {
+  if (file.size > 12 * 1024 * 1024) throw new Error('Each file must be 12 MB or smaller.')
+  const body = new FormData()
+  body.append('file', file)
+  const res = await fetch('/api/upload', {
+    method: 'POST',
+    body,
+  })
+  const info = await res.json()
+  if (!res.ok) throw new Error(info.error || 'Upload failed')
+  return info
+}

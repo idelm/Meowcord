@@ -1,0 +1,66 @@
+# Meowcord
+
+A self-hosted group chat with voice rooms, screen sharing, GIFs and a soft spot for cats. One person runs the host. Friends can join from a browser or open the Windows launcher.
+
+[Download the Windows launcher](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord.exe) · [Download the Windows x64 host](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord-Host-Windows-x64.zip) · [All releases](https://github.com/idelm/Meowcord/releases)
+
+![Two friends chatting in the Cat Café with the GIF picker open](docs/preview.png)
+
+## Invite friends
+
+1. Extract the **entire host ZIP** to a writable folder on your PC. Open **Meowcord.exe** inside it and choose **Host your own server → Start internet host**.
+2. In the window that opens on your PC, create your owner account. Save the recovery key somewhere private. The local setup page is for you alone.
+3. Click your server banner and choose **Invite people**. Copy the HTTPS invitation and send it privately. A fresh address can take a minute or two to start working. Keep the host running while you chat.
+4. Friends can open the invitation in a browser or paste it into their standalone **Meowcord.exe**. Each friend chooses a username, display name and unique password, and saves their own recovery key.
+
+You can start from The Cat Café or use **+** to create a server. The starter community contains fictional profiles and conversations. Hide these in settings. New invitees start with sample conversations hidden.
+
+The host panel can stop sharing, copy the sign-in address for existing members or shut down the server. Closing the panel leaves it running in the Windows notification area. Right-click the cat to quit. The Windows launcher uses Chrome or Edge in an app window where available. The executable is unsigned.
+
+**Hosting is temporary by default.** The [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) gives your PC a new public address each time sharing starts. Share the new address with returning members and send new members an updated invitation. They can sign in with the same accounts if you keep the same host data. For a permanent address, see [Always-on hosting](#always-on-hosting).
+
+## Send GIFs and links
+
+- Click **GIF** beside the sticker and emoji buttons. Search the built-in collection, tap a heart to save a favorite, or paste a GIF link. The eight original cat reactions work offline on a local host. The GIPHY picks need internet access.
+- Drop a GIF into chat or attach it with **+**. Attachments are limited to 12 MiB each and 2 GiB per user on the host.
+- Paste an HTTPS link for an inline preview. Direct GIFs, images, audio and video can play in chat. Supported GIPHY, Tenor and KLIPY pages use public metadata. YouTube and Vimeo players load when clicked. Some sites block previews or disable playback. Use a direct GIF URL or upload the file in that case.
+- The host retrieves public previews, which can reveal its IP address to linked sites. Players and optional KLIPY search contact providers from your browser. Disable **Show link previews and embedded media** in settings, or put a single URL between angle brackets to skip its preview. Favorites and drafts stay in that browser for the current address.
+- Developers can enable optional [KLIPY search and shared GIF lookups](https://docs.klipy.com/gifs-api/gif-items-api) by setting `VITE_KLIPY_KEY` in a private `.env.local` before building. Use only a public client app key intended to appear in a browser bundle. No credentials are included in the downloads.
+
+## Accounts and privacy
+
+Each host has its own accounts. Usernames have 3–24 letters, digits or underscores. Passwords have 12–128 characters. Meowcord uses salted scrypt password hashes, expiring sessions and a one-use recovery key. Keep the latest key after a password change. There is no email recovery. Keep invitations private and rotate a link if it gets shared too widely. Rotation blocks new uses of the old invitation. Existing members keep access.
+
+Only join hosts you trust. The host stores accounts, messages including DMs, and attachments. Messages are not end-to-end encrypted. HTTPS terminates at the chosen reverse proxy or tunnel provider. Peer-to-peer calls can disclose network addresses to participants. The default internet configuration uses STUN. Some networks require a [TURN relay](https://webrtc.org/getting-started/turn-server) for voice or screen sharing.
+
+Stop the host before backing up its whole **data** folder. Keep backups and setup keys private. For upgrades, move a copy of that folder into the new host folder before first launch. Version 2 starts separately from the original guest-only prototype. It does not import old guest history. GitHub distributes the software. Your live chat runs on the host you choose.
+
+## Run from source
+
+Install Node.js 24 and run these commands in the repository root.
+
+```sh
+npm ci
+npm run build
+npm test
+npm start
+```
+
+On first run, open the private setup link printed to your terminal. The default listener is [127.0.0.1:4178](http://127.0.0.1:4178/). For a custom private data directory, set `MEOWCORD_DATA`. Do not expose the HTTP listener directly to the internet.
+
+See the [Windows launcher guide](launcher/README.md) for building **Meowcord.exe**. For a portable Windows x64 host, add the pinned connector and the matching upstream license files as `runtime/cloudflared.exe`, `runtime/cloudflared-LICENSE.txt` and `runtime/Node-LICENSE.txt`. After building the app and launcher, use `node scripts/pack.mjs` on Windows x64 with Node 24 and zip the resulting `release/Meowcord` folder. Always package from a clean checkout.
+
+## Always-on hosting
+
+The example Docker Compose configuration runs a single Meowcord instance behind Caddy with persistent storage. Use a server with Docker Compose, a domain pointed at the server and TCP ports 80 and 443 available. Keep port 4178 private. Allow enough memory for concurrent password hashing and chat media.
+
+1. Create a private `.env` next to `compose.yaml`. Set `MEOWCORD_DOMAIN` to the hostname alone, such as `chat.example.org`. On a separate line set `MEOWCORD_SETUP_KEY` to a long, unique random value. Generate one with `openssl rand -hex 32`.
+2. Run `docker compose up -d --build`. Visit your HTTPS address, enter the setup key and register the owner. Finish setup before sharing invites.
+3. Back up the **chat** volume with the app stopped. Keep it when updating. Avoid commands that delete volumes.
+4. If needed, set `MEOWCORD_ICE_SERVERS` to a JSON array of WebRTC ICE server objects. Their contents are delivered to signed-in clients. Use restricted relay credentials suitable for those users.
+
+For another HTTPS proxy, set `MEOWCORD_PUBLIC_URL` to the exact HTTPS origin, set the setup key, and forward the original Host, WebSocket upgrades and trusted X-Forwarded-Proto and X-Forwarded-For headers. Bind to a private interface with `MEOWCORD_HOST` only when needed. Keep the listener accessible only to the trusted proxy. The in-memory chat state and SQLite storage are designed for a small group using a single host.
+
+## Credits
+
+See [artwork notes](ARTWORK.md), [client credits](CREDITS.txt) and the [emoji attribution](public/emoji/LICENSE.txt). The portable host includes runtime licenses and server dependency notices. External GIF links remain hosted by their respective providers.

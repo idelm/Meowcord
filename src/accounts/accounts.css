@@ -1,0 +1,275 @@
+.account-screen {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px 16px;
+  background:
+    linear-gradient(180deg, #17173140, #19152521 36%, #131021b0 100%),
+    url('/art/banner.webp') 50% 50% / cover no-repeat,
+    var(--rail);
+}
+.account-shell {
+  width: min(424px, 100%);
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 20px;
+}
+.account-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 950 31px/1 var(--rounded);
+  letter-spacing: -1.1px;
+  color: #fff8fc;
+  text-shadow: 0 2px 8px #17132188;
+}
+.account-brand img {
+  width: 44px;
+  filter: drop-shadow(0 2px 6px #38163455);
+}
+.account-card {
+  padding: 32px;
+  background: #252530;
+  width: 100%;
+  box-shadow: 0 16px 60px #10092063, 0 3px 9px #0b071523;
+  border: 1px solid #ffffff1c;
+  border-radius: 21px;
+}
+.account-card h1 {
+  color: var(--ink);
+  font: 850 29px/1.17 var(--rounded);
+  letter-spacing: -.7px;
+  text-align: center;
+}
+.account-loading, .account-caption {
+  text-align: center;
+  color: #c3c0cf;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.account-caption {
+  margin-top: 7px;
+  margin-bottom: 22px;
+}
+.account-card fieldset, .account-settings fieldset {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 16px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.account-field {
+  display: grid;
+  gap: 7px;
+  font-size: 13.5px;
+  color: #e6e3ef;
+  font-weight: 620;
+}
+.account-field em, .account-field small {
+  font: 430 12px/1.4 'Inter Variable', sans-serif;
+  color: #b3b0c1;
+}
+.account-field em { margin-left: 4px }
+.account-field small { margin-top: -2px }
+.account-field input {
+  appearance: none;
+  padding: 10px 12px;
+  height: 43px;
+  background: #191923;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 450;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  outline: none;
+}
+.account-field input::placeholder {
+  color: #9693a3;
+}
+.account-field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #ffa4c71a;
+}
+.account-secret {
+  position: relative;
+}
+.account-field .account-secret input,
+.modal .account-settings .account-secret input:not([type='file'], [type='checkbox']) {
+  padding-right: 45px;
+}
+.account-secret input::-ms-reveal { display: none }
+.account-secret button {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 35px;
+  height: calc(100% - 8px);
+  border-radius: 7px;
+  color: #b7b3c6;
+}
+.account-secret button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.account-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  font-size: 14.5px;
+  font-weight: 710;
+  color: #341e30;
+  background: var(--accent);
+}
+.account-primary:enabled:hover { background: #ffb8d4 }
+.account-link {
+  color: var(--accent);
+  font-weight: 610;
+}
+.account-link:hover { text-decoration: underline }
+.account-forgot {
+  justify-self: end;
+  font-size: 13px;
+  margin-top: -6px;
+}
+.account-switch {
+  font-size: 13.5px;
+  text-align: center;
+  color: #c4c0d0;
+  margin-top: 20px;
+}
+.account-feedback {
+  font-size: 13px;
+  padding: 10px 13px;
+  line-height: 1.5;
+  background: #ff747a12;
+  border-radius: 9px;
+  color: #ffabb8;
+  overflow-wrap: anywhere;
+}
+.account-server {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 540;
+  color: #e3dfed;
+  text-shadow: 0 2px 4px #130c28;
+  overflow-wrap: anywhere;
+}
+.account-key {
+  display: block;
+  background: #171720;
+  border-radius: 11px;
+  letter-spacing: 1px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  padding: 16px;
+  font: 600 16px/1.55 monospace;
+  color: var(--ink);
+  user-select: all;
+}
+.account-key-actions, .account-actions {
+  display: flex;
+  gap: 10px;
+}
+.account-key-actions button, .account-actions button:first-child {
+  display: flex;
+  gap: 6px;
+  padding: 11px;
+  border-radius: 8px;
+  background: #ffffff0d;
+  font-size: 13px;
+  font-weight: 620;
+}
+.account-key-actions button { flex: 1; margin-top: 12px }
+.account-key-actions button:hover, .account-actions button:first-child:hover {
+  background: #ffffff19;
+}
+.account-key-status {
+  text-align: center;
+  color: #8fe4c2;
+  margin-top: 6px;
+  font-size: 12px;
+  min-height: 18px;
+}
+.account-settings {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: minmax(0,1fr);
+}
+form + .account-settings {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.account-summary {
+  display: grid;
+  margin-bottom: 10px;
+  gap: 4px;
+  background: #1e1e29;
+  border-radius: 11px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.account-summary bdi { color: var(--muted); font-size: 12.5px }
+.account-settings > button {
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.account-settings > button:hover { background: var(--hover) }
+.account-settings .account-signout { color: #ff98aa }
+.account-settings .account-success {
+  display: flex;
+  align-items: center;
+  margin-top: 5px;
+  gap: 7px;
+  color: #9decc6;
+  background: #91f1c912;
+}
+.account-settings .account-actions .account-primary, .modal .account-settings p {
+  margin: 0;
+  font-size: 13px;
+}
+@media(max-height:850px), (max-width:480px) {
+  .account-screen { padding-block: 17px }
+  .account-shell { gap: 14px }
+  .account-brand { font-size: 27px }
+  .account-brand img { width: 38px }
+  .account-card { padding: 24px 28px }
+  .account-card h1 { font-size: 26px }
+  .account-caption { font-size: 13.5px; margin: 6px 0 17px }
+  .account-card fieldset { gap: 12px }
+  .account-switch { margin-top: 14px }
+}
+@media(max-width:700px) {
+  .account-screen {
+    background: linear-gradient(180deg, #15121d44, #161320ee 67%),url('/art/banner.webp') 78% 25% / auto max(45%,290px) no-repeat, #141322;
+    background-position: top;
+    background-position: center, 72% top;
+  }
+  .account-field input { font-size: 16px }
+}
+@media(max-width:480px) {
+  .account-screen { padding-inline: 12px }
+  .account-card { padding-inline: 20px; border-radius: 16px }
+  .account-key-actions button { padding-inline: 6px }
+  .account-server { font-size: 11.5px }
+}

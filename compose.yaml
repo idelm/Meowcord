@@ -1,0 +1,28 @@
+services:
+  meowcord:
+    build: .
+    environment:
+      MEOWCORD_PUBLIC_URL: https://${MEOWCORD_DOMAIN:?Set MEOWCORD_DOMAIN in .env}
+      MEOWCORD_SETUP_KEY: ${MEOWCORD_SETUP_KEY:?Set a random MEOWCORD_SETUP_KEY in .env}
+      MEOWCORD_ICE_SERVERS: ${MEOWCORD_ICE_SERVERS:-}
+    volumes:
+      - chat:/data
+    restart: unless-stopped
+  web:
+    image: caddy:2-alpine
+    depends_on:
+      - meowcord
+    environment:
+      MEOWCORD_DOMAIN: ${MEOWCORD_DOMAIN:?Set MEOWCORD_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - config:/config
+    restart: unless-stopped
+volumes:
+  chat:
+  certificates:
+  config:

@@ -1,0 +1,3 @@
+{$MEOWCORD_DOMAIN} {
+    reverse_proxy meowcord:4178
+}
