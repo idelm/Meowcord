@@ -14,6 +14,8 @@ The standalone launcher opens Chrome or Edge as an app window, with the default 
 4. Open the server banner in Meowcord and choose **Invite people**. Send that private registration link to your friends. Existing members can also sign in with the temporary server address from the host panel.
 5. Keep the PC awake, connected and running Meowcord. Close the host panel to keep serving from the Windows notification area. Right-click the cat there to show host controls or quit. **Stop sharing** disconnects internet access and keeps your local server running.
 
+To launch directly into internet hosting from a Windows shortcut or PowerShell, run `Meowcord.exe --host` from the complete host folder. This starts the public tunnel immediately and opens the private owner window. Without that flag the launcher starts on the join screen.
+
 The [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) feature is for temporary sessions and testing. There is no uptime guarantee. The public address changes every time sharing starts. Send a fresh address to returning users and a fresh link to new members. Reuse your original data folder to retain accounts, chats and uploads. Use a stable HTTPS deployment for a permanent address.
 
 ## Build and verify

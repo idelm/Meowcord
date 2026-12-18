@@ -12,7 +12,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Meowcord")]
 [assembly: AssemblyProduct("Meowcord")]
 [assembly: AssemblyDescription("Meowcord desktop launcher")]
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.0.1.0")]
 
 internal static class Meowcord
 {
@@ -45,7 +45,12 @@ internal static class Meowcord
         SetProcessDPIAware();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        using (var form = new Launcher()) Application.Run(form);
+        using (var form = new Launcher())
+        {
+            if (args.Length == 1 && args[0] == "--host")
+                form.Shown += delegate { form.StartInternetHost(); };
+            Application.Run(form);
+        }
         return 0;
     }
 

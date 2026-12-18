@@ -26,12 +26,15 @@ internal sealed class Launcher : Form
 
     internal Launcher()
     {
+        // Keep the 96-DPI design baseline until every child has been added.
+        // Otherwise setting the form font can consume the initial scale pass.
+        SuspendLayout();
         Text = "Meowcord";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96);
-        ClientSize = new Size(500, 460);
+        ClientSize = new Size(500, 478);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         BackColor = Hex("23232E");
@@ -65,7 +68,8 @@ internal sealed class Launcher : Form
             SizeMode = PictureBoxSizeMode.Zoom, BackColor = Dark
         });
         top.Controls.Add(new Label {
-            Text = "Meowcord", Font = UiFont(21, true), ForeColor = Ink, Bounds = new Rectangle(82, 21, 235, 46)
+            Text = "Meowcord", Font = UiFont(21, true), ForeColor = Ink, Bounds = new Rectangle(82, 19, 270, 46),
+            TextAlign = ContentAlignment.MiddleLeft
         });
         title = AddLabel(106, 39, 17, true, Ink);
         detail = AddLabel(151, 48, 10.25f, false, Soft);
@@ -84,10 +88,10 @@ internal sealed class Launcher : Form
             ForeColor = Soft, Checked = true, TabIndex = 1, Cursor = Cursors.Hand
         };
         Controls.Add(remember);
-        notice = AddLabel(289, 42, 9.5f, false, Soft);
-        primary = ButtonAt(32, 336, 436, 45, Pink, Hex("30202C"), 2);
-        secondary = ButtonAt(32, 395, 209, 38, Card, Ink, 3);
-        more = ButtonAt(257, 395, 211, 38, Card, Ink, 4);
+        notice = AddLabel(289, 60, 9.5f, false, Soft);
+        primary = ButtonAt(32, 354, 436, 45, Pink, Hex("30202C"), 2);
+        secondary = ButtonAt(32, 413, 231, 38, Card, Ink, 3);
+        more = ButtonAt(279, 413, 189, 38, Card, Ink, 4);
         AcceptButton = primary;
         address.Text = Meowcord.PreviousOrigin();
         address.TextChanged += delegate {
@@ -115,6 +119,7 @@ internal sealed class Launcher : Form
             if (!host.Running) { QuitHost("The server closed. Start it again to reconnect."); return; }
             if (host.LostConnection) ChangeSharing(false);
         };
+        ResumeLayout(true);
         ShowView(View.Join);
     }
 
@@ -240,6 +245,12 @@ internal sealed class Launcher : Form
         pending = null;
         if (exitAfterWork) { Close(); return false; }
         return true;
+    }
+
+    internal void StartInternetHost()
+    {
+        ShowView(View.Host);
+        StartHost(true);
     }
 
     private async void StartHost(bool internet)

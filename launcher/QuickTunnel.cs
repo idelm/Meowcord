@@ -20,6 +20,16 @@ internal sealed class QuickTunnel : IDisposable
     internal bool Stopped { get { return process == null || process.HasExited; } }
     internal string Origin { get { lock (sync) return origin; } }
 
+    internal static bool VerifyConnector(string path)
+    {
+        using (var digest = SHA256.Create())
+        using (var file = File.OpenRead(path))
+        {
+            string actual = BitConverter.ToString(digest.ComputeHash(file)).Replace("-", "");
+            return String.Equals(actual, ConnectorHash, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     internal static string ParseAddress(string line)
     {
         var match = Regex.Match(line, @"(?<!\S)https://[a-z0-9][a-z0-9\-]{0,61}[a-z0-9]\.trycloudflare\.com/?(?=\s|$)");
@@ -39,10 +49,8 @@ internal sealed class QuickTunnel : IDisposable
     {
         if (!Installed) throw new Exception("This copy does not include cloudflared. Extract the full host ZIP.");
         if (ownServer.HasExited) throw new Exception("The local host stopped.");
-        using (var digest = SHA256.Create())
-        using (var file = File.OpenRead(Executable))
-            if (BitConverter.ToString(digest.ComputeHash(file)).Replace("-", "") != ConnectorHash)
-                throw new Exception("This cloudflared build does not match the host package. Extract the original ZIP again.");
+        if (!VerifyConnector(Executable))
+            throw new Exception("This cloudflared build does not match the host package. Extract the original ZIP again.");
         var info = new ProcessStartInfo(Executable, "tunnel --no-autoupdate --url " + DesktopHost.Local) {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Executable),
             RedirectStandardError = true, RedirectStandardOutput = true
