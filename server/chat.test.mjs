@@ -285,6 +285,68 @@ test('DM history, typing and voice signaling are scoped to participants', async 
   assert.deepEqual(a.state.voice, [])
 })
 
+test('Voice moderation blocks self-unmute and never enables audio when restrictions are lifted', async t => {
+  const { client } = await fixture(t)
+  const owner = await client(), guest = await client()
+  assert.equal(guest.state.voiceModeration, true)
+  const channelId = guest.state.channels.find(c => c.type === 'voice').id
+  const id = guest.state.meId
+  const talking = { channelId, muted: false, deafened: false, speaking: true }
+  const { joinId } = await guest.sendOk('voice', talking)
+  const moderate = (action, enabled) => owner.sendOk('moderateVoice', { id, channelId, joinId, action, enabled })
+  const participant = socket => socket.state.voice.find(v => v.userId === id)
+  assert.equal(participant(guest).speaking, true)
+
+  for (const action of ['mute', 'deafen']) {
+    const flag = action === 'mute' ? 'serverMuted' : 'serverDeafened'
+    function checkAudio(socket, restricted) {
+      const entry = participant(socket)
+      assert.equal(entry.joinId, joinId)
+      assert.equal(!!entry[flag], restricted)
+      assert.equal(entry.muted, true)
+      assert.equal(entry.deafened, action === 'deafen')
+      assert.equal(entry.speaking, false)
+    }
+    await moderate(action, true)
+    await waitFor(guest, state => state.voice.some(v => v.userId === id && v[flag]))
+    checkAudio(owner, true)
+    checkAudio(guest, true)
+    await guest.sendOk('voice', { ...talking, [flag]: false })
+    checkAudio(guest, true)
+    await moderate(action, false)
+    await waitFor(guest, state => state.voice.some(v => v.userId === id && !v[flag]))
+    checkAudio(owner, false)
+    checkAudio(guest, false)
+    await guest.sendOk('voice', talking)
+    assert.equal(participant(guest).speaking, true)
+    assert.equal(participant(guest).deafened, false)
+  }
+})
+
+test('Voice moderation requires permission and applies only to the current server call', async t => {
+  const { client } = await fixture(t)
+  const owner = await client(), guest = await client(), member = await client()
+  const channelId = guest.state.channels.find(c => c.type === 'voice').id
+  const id = guest.state.meId
+  const { joinId } = await guest.sendOk('voice', { channelId })
+  const mute = { id, channelId, joinId, action: 'mute', enabled: true }
+  await member.reject('moderateVoice', mute)
+  await owner.reject('moderateVoice', { ...mute, action: 'invalid' })
+  await owner.reject('moderateVoice', { ...mute, enabled: 'false' })
+  await owner.sendOk('moderateVoice', mute)
+  await member.reject('moderateVoice', { ...mute, enabled: false })
+  await guest.sendOk('voice', { channelId: null })
+  const rejoined = await guest.sendOk('voice', { channelId, speaking: true })
+  assert.notEqual(rejoined.joinId, joinId)
+  await owner.reject('moderateVoice', mute)
+  assert.equal(guest.state.voice[0].speaking, true)
+  assert.ok(!guest.state.voice[0].serverMuted)
+
+  const { id: dm } = await owner.sendOk('dm', { userId: id })
+  const joined = await guest.sendOk('voice', { channelId: dm })
+  await owner.reject('moderateVoice', { ...mute, channelId: dm, joinId: joined.joinId })
+})
+
 test('Uploads retain canonical metadata and unknown media is download-only', async t => {
   const context = await fixture(t)
   const a = await context.client(), b = await context.client()

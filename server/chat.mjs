@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { privateGroup } from './seed.mjs'
 import { registerSocial, socialSnapshot, canDirect, canStartDirect } from './social.mjs'
 import { registerPermissions, publicServer, hasPermission, canView, canPost, withoutMember,
-  channelAccess, pruneVoice } from './permissions.mjs'
+  channelAccess, pruneVoice, protectedMember } from './permissions.mjs'
 import { registerPolls } from './polls.mjs'
 import { registerCustom } from './custom.mjs'
 
@@ -128,7 +128,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
         if (c.type === 'dm') for (const id of c.memberIds) peers.add(id)
       }
       socket.emit('state', {
-        meId, ...connectionInfo(),
+        meId, voiceModeration: true, ...connectionInfo(),
         ...(meId === 'me' && { accountInvite: store.accountInvites.get('me')?.code }),
         gifFavorites: store.gifFavorites.get(meId)?.items || [],
         relationships,
@@ -484,6 +484,26 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       }
     }, false)
 
+    // Bind moderation to the current call, including its join ID. Clearing a
+    // restriction never enables someone else's microphone or speakers.
+    on('moderateVoice', ({ id, channelId, joinId, action, enabled }) => {
+      const room = channel(channelId)
+      const group = servers.get(room.serverId)
+      check(room.type === 'voice' && hasPermission(group,userId,'moderate') &&
+        id !== userId && (group.ownerId === userId || !protectedMember(group,id)),
+        'You cannot moderate this voice participant.')
+      const participant = voice.get(id)
+      check(participant?.channelId === channelId && participant.joinId === joinId, 'This person left the call.')
+      check(['mute','deafen'].includes(action) && typeof enabled === 'boolean', 'Invalid voice control.')
+      if (action === 'mute') participant.serverMuted = enabled
+      else participant.serverDeafened = enabled
+      if (enabled) {
+        participant.speaking = false
+        participant.muted = true
+        if (action === 'deafen') participant.deafened = true
+      }
+    })
+
     on('voice', ({ channelId, muted, deafened, speaking, sharing, camera }) => {
       const previous = voice.get(userId)
       check(!previous || previous.socketId === socket.id, 'You are already connected in another tab.')
@@ -500,6 +520,12 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       for (const [key, value] of Object.entries({ muted, deafened, speaking, sharing, camera })) {
         entry[key] = !!(value ?? previous?.[key])
       }
+      if (previous?.joinId === joinId) {
+        if (previous.serverMuted) entry.serverMuted = true
+        if (previous.serverDeafened) entry.serverDeafened = entry.deafened = true
+      }
+      if (entry.serverMuted || entry.deafened) entry.muted = true
+      if (entry.muted) entry.speaking = false
       voice.set(userId, entry)
       return { joinId }
     })

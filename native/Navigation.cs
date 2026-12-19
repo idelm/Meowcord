@@ -230,6 +230,7 @@ public partial class Shell
             Add(Members,Label((offline?"OFFLINE":"ONLINE")+"  —  "+group.Count,11.5,Muted,true),new(11,12,0,9));
             foreach(var u in group){
                 var row=Nav(Members,Person(u),()=>ctx.Profile(u.S()));
+                AttachVoiceMenu(row,u.S());
                 if(offline)row.Opacity=.62;
             }
         }
@@ -263,7 +264,7 @@ public partial class Shell
                 if(ActualWidth<1070){
                     var copy=new StackPanel{Margin=new(12)};
                     foreach(var id in (ctx.Server??ctx.Channel).Ids().Where(ctx.Users.ContainsKey))
-                        Nav(copy,Person(ctx.Users[id]),()=>ctx.Profile(id));
+                        AttachVoiceMenu(Nav(copy,Person(ctx.Users[id]),()=>ctx.Profile(id)),id);
                     OpenSheet("Members",copy,332);
                 }
                 else {memberList=!memberList;ShowMembers();}

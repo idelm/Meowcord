@@ -52,6 +52,7 @@ public partial class Shell
             Padding = new Thickness(29,3,7,3);
             HorizontalContentAlignment = HorizontalAlignment.Stretch;
             Click += (_,_) => context.Profile(UserId);
+            context.Shell.AttachVoiceMenu(this,UserId);
 
             var row = new DockPanel();
             Content = row;

@@ -10,18 +10,12 @@ using System.Windows.Media;
 
 namespace Meowcord.Native;
 
-public sealed class Calls : IDisposable
+public sealed partial class Calls : IDisposable
 {
     private readonly NativeContext ctx;
     private readonly Dictionary<string, CallPeer> peers = new();
     private readonly List<(string Id, JsonObject Signal)> queued = new();
     private readonly VoiceAudio audio = new();
-    private readonly StackPanel controls = new() { Margin = new Thickness(9, 7, 9, 7) };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap,
-        Foreground = Brushes.WhiteSmoke, FontWeight = FontWeights.SemiBold, Margin = new Thickness(3, 0, 3, 6) };
-    private readonly Button mute = ActionButton();
-    private readonly Button deafen = ActionButton();
-    private readonly Button end = ActionButton();
     private volatile CallPeer[] active = [];
     private volatile bool muted = true;
     private volatile bool deafened;
@@ -40,18 +34,17 @@ public sealed class Calls : IDisposable
     {
         this.ctx = ctx;
         ctx.Client.ConnectionChanged += OnConnectionChanged;
-        controls.Children.Add(status);
-        var row = new UniformGrid { Rows = 1, Columns = 3 };
-        controls.Children.Add(row);
-        row.Children.Add(mute);
-        row.Children.Add(deafen);
-        row.Children.Add(end);
-        mute.Click += (_, _) => ToggleMute();
-        deafen.Click += (_, _) => ToggleDeafen();
-        end.Content = "Leave";
-        end.Foreground = new SolidColorBrush(Color.FromRgb(255, 157, 164));
-        end.Click += (_, _) => Leave();
+        BuildControls();
         audio.Sent += SendAudio;
+        audio.PlaybackError += message => Post(() =>
+        {
+            if (ChannelId.Length == 0 || deafened) return;
+            deafened = true;
+            audio.StopPlayback();
+            SetMuted(true);
+            ctx.Notify(message);
+            Announce();
+        });
         audio.Error += message => Post(() =>
         {
             if (ChannelId.Length == 0) return;
@@ -61,9 +54,6 @@ public sealed class Calls : IDisposable
         });
         Update();
     }
-
-    private static Button ActionButton() => new() { FontSize = 12, MinHeight = 31,
-        Margin = new Thickness(2), Padding = new Thickness(2, 4, 2, 4) };
 
     private void Post(Action action)
     {
@@ -86,13 +76,10 @@ public sealed class Calls : IDisposable
     {
         bool live = ChannelId.Length > 0;
         controls.Visibility = live || joining.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        mute.IsEnabled = deafen.IsEnabled = live;
-        mute.Content = muted ? "Unmute" : "Mute";
-        deafen.Content = deafened ? "Listen" : "Deafen";
         var connected = peers.Values.Count(p => p.Connected);
         string state = !live ? "Joining…" : peers.Values.Any(p => p.Failed) ? "Voice connection issue" :
-            peers.Count == 0 ? "Waiting for others" : connected == 0 ? "Connecting…" : $"Voice · {connected + 1} connected";
-        status.Text = state + (!live ? "" : deafened ? " · Deafened" : muted ? " · Muted" : speaking ? " · Speaking" : " · Mic on");
+            peers.Count == 0 ? "Waiting for others" : connected == 0 ? "Connecting…" : "Voice connected";
+        RefreshControls(live, state);
     }
 
     public async Task JoinAsync(string channelId)
@@ -130,6 +117,7 @@ public sealed class Calls : IDisposable
         if (!controls.Dispatcher.CheckAccess()) { Post(() => Received(name, data)); return; }
         if (name is "state" or "voiceUpdates")
         {
+            if (name == "state") LoadPreferences();
             if (data["voice"] is JsonArray entries) { members = entries; Sync(); }
             return;
         }
@@ -146,16 +134,19 @@ public sealed class Calls : IDisposable
         if (ChannelId.Length == 0 || members == null) return;
         var present = members.OfType<JsonObject>().Where(m => m.S("channelId") == ChannelId).ToArray();
         string me = ctx.Me.S();
-        if (!present.Any(m => m.S("userId") == me && m.S("joinId") == joinId))
+        var self = present.FirstOrDefault(m => m.S("userId") == me && m.S("joinId") == joinId);
+        if (self == null)
         {
             if (seenSelf) Reset(false);
             return;
         }
         seenSelf = true;
+        ApplyRestrictions(self);
         foreach (var (id, peer) in peers.ToArray())
         {
             if (present.Any(m => m.S("userId") == id && m.S("joinId") == peer.JoinId)) continue;
             peers.Remove(id);
+            ClearVideo(id);
             audio.RemovePeer(id);
             peer.Dispose();
         }
@@ -167,12 +158,14 @@ public sealed class Calls : IDisposable
             try
             {
                 var play = audio.AddPeer(id);
+                ApplyPeerVolume(id);
                 var peer = new CallPeer(remoteJoin, ctx.State["iceServers"] as JsonArray,
                     signal => Post(() =>
                     {
                         if (current == session && peers.TryGetValue(id, out var p) && p.JoinId == remoteJoin)
                             SendSignal(id, remoteJoin, signal);
-                    }), pcm => { if (!deafened) play(pcm); }, () => Post(Update));
+                    }), pcm => { if (!deafened && !serverDeafened) play(pcm); }, () => Post(Update),
+                    (screen,bytes,width,height) => ReceiveVideo(current,id,remoteJoin,screen,bytes,width,height));
                 peers[id] = peer;
                 // Match the browser's deterministic offer election to avoid glare.
                 if (string.CompareOrdinal(me, id) < 0) _ = peer.NegotiateAsync();
@@ -189,7 +182,8 @@ public sealed class Calls : IDisposable
         }
         bool start = active.Length == 0 && peers.Count > 0;
         active = peers.Values.ToArray();
-        if (start && !deafened) Play();
+        SyncRestrictions(present);
+        if (start && !deafened && !serverDeafened) Play();
         if (peers.Count == 0) audio.StopPlayback();
         Update();
     }
@@ -210,8 +204,8 @@ public sealed class Calls : IDisposable
 
     private void SendAudio(byte[] frame, bool loud)
     {
-        if (muted || deafened) return;
-        foreach (var peer in active) peer.Send(frame);
+        if (muted || deafened || serverMuted || serverDeafened) return;
+        foreach (var peer in listeners) peer.Send(frame);
         var now = Environment.TickCount64;
         if (loud) lastSpeech = now;
         bool talking = now - lastSpeech < 350;
@@ -219,7 +213,7 @@ public sealed class Calls : IDisposable
         int current = session;
         Post(() =>
         {
-            if (session != current || muted || speaking == talking) return;
+            if (session != current || muted || serverMuted || serverDeafened || speaking == talking) return;
             speaking = talking;
             Announce();
         });
@@ -240,6 +234,7 @@ public sealed class Calls : IDisposable
     private void SetMuted(bool value)
     {
         speaking = false;
+        lastSpeech = 0;
         if (value)
         {
             muted = true;
@@ -252,6 +247,7 @@ public sealed class Calls : IDisposable
 
     private void ToggleMute()
     {
+        if (serverMuted || serverDeafened) { ctx.Notify("A moderator has muted you for this call."); return; }
         if (deafened)
         {
             deafened = false;
@@ -264,6 +260,7 @@ public sealed class Calls : IDisposable
 
     private void ToggleDeafen()
     {
+        if (serverDeafened) { ctx.Notify("A moderator has deafened you for this call."); return; }
         deafened = !deafened;
         if (deafened) { SetMuted(true); audio.StopPlayback(); }
         else if (peers.Count != 0) Play();
@@ -279,7 +276,7 @@ public sealed class Calls : IDisposable
         {
             // A changed join ID means the host has replaced the original voice session.
             var ack = await ctx.Client.SendAsync("voice", new { channelId = ChannelId, muted, deafened, speaking,
-                sharing = false, camera = false });
+                sharing = screenSource != null, camera = cameraSource != null });
             if (current == session && ack.S("joinId") != joinId) Leave();
         }
         catch (Exception e)
@@ -299,6 +296,9 @@ public sealed class Calls : IDisposable
         muted = true;
         speaking = deafened = seenSelf = false;
         joining = ChannelId = joinId = "";
+        serverMuted = serverDeafened = false;
+        listeners = [];
+        StopAllVideo();
         queued.Clear();
         active = [];
         if (notify && ctx.Client.Connected) _ = SendLeave();
@@ -325,7 +325,10 @@ public sealed class Calls : IDisposable
         if (disposed) return;
         disposed = true;
         ctx.Client.ConnectionChanged -= OnConnectionChanged;
+        ctx.Shell.SizeChanged-=ShellResized;
         Leave();
+        StopMeter();
+        ctx.Shell.CallArea.Children.Clear();
         audio.Dispose();
     }
 }

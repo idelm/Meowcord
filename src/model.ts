@@ -55,6 +55,8 @@ export type Message = {
   attachments: Attachment[]
 }
 export type VoiceMember = {
+  serverMuted?: boolean
+  serverDeafened?: boolean
   userId: string
   channelId: string
   muted: boolean
@@ -67,6 +69,7 @@ export type VoiceMember = {
   socketId: string
 }
 export type Snapshot = {
+  voiceModeration?: boolean
   accountInvite?: string
   gifFavorites?: import('./gifs/collection').Choice[]
   meId: string

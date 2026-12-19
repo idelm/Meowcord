@@ -38,6 +38,7 @@ internal sealed partial class PanelPage
         var identity = Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center }, profile);
         var display = Add(LabelText(NameOf(me), 20, UserColor(Str(me, "color")), true), identity);
         Note("@" + Str(me, "username"), identity);
+        Link(Bar(), "Voice & video", ctx.Shell.VoiceSettings);
         Section("Avatar");
         var tiles = Bar();
         Submit(tiles, "Choose image", async () =>

@@ -583,7 +583,21 @@ img {
 }
 .voice-user.speaking .avatar {
   outline: 2px solid #65ddad;
+  box-shadow: 0 0 9px #65ddad75;
 }
+.voice-user.speaking { color: #78e6bb; }
+.voice-options {
+  position:fixed; z-index:200; display:grid; width:min(245px,96vw); max-height:94vh; overflow:auto;
+  padding:9px; background:#25252f; color:#efedf7; border:1px solid #464552; border-radius:13px;
+  box-shadow:0 8px 32px #0006; outline:none;
+}
+.voice-options button,.voice-options label,.voice-options strong,.voice-options small {
+  display:block; padding:9px 10px; text-align:left; border-radius:7px; overflow-wrap:anywhere;
+}
+.voice-options label,.voice-options small {color:#c5c3d2; margin-top:5px; border-top:1px solid #454451}
+.voice-options label b {float:right; color:#ffa4c7}
+.voice-options input {display:block; width:100%; accent-color:#ffa4c7; margin:10px 0 0}
+.voice-options button:hover,.voice-options button:focus-visible {color:#ffa4c7;background:#443444}
 .account {
   display: flex;
   align-items: center;

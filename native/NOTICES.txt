@@ -68,6 +68,14 @@ https://www.nuget.org/packages/SIPSorcery/10.0.23
 Copyright © 2010-2026 Aaron Clauson
 Documents 10
 
+SIPSorcery.VP8 10.0.23
+https://www.nuget.org/packages/SIPSorcery.VP8/10.0.23
+Documents 10
+
+Microsoft.Windows.SDK.NET.Ref 10.0.19041.56
+© Microsoft Corporation. All rights reserved.
+https://aka.ms/WinSDKLicenseURL
+
 SIPSorcery.WebSocketSharp 0.0.1
 https://www.nuget.org/packages/SIPSorcery.WebSocketSharp/0.0.1
 sta.blockhead
@@ -2298,6 +2306,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ========================================================================
 Document 10  —  License
 SIPSorcery 10.0.23
+SIPSorcery.VP8 10.0.23
 SIPSorceryMedia.Abstractions 10.0.23
 ========================================================================
 

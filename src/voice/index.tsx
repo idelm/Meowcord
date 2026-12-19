@@ -23,6 +23,7 @@ export function useVoice({ socket, userId, members, onError, iceServers }: Optio
   return {
     ...voice, userId: room.userId,
     join: room.join, leave: room.leave,
+    getMix:room.getMix, setMix:room.setMix,
     toggleMute: room.toggleMute, toggleDeafen: room.toggleDeafen,
     toggleScreen: room.toggleScreen, resumeAudio: room.resumeAudio,
     toggleCamera:room.toggleCamera, traffic:room.traffic, toggleEconomy:room.toggleEconomy,

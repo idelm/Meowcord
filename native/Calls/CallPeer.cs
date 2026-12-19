@@ -16,6 +16,7 @@ namespace Meowcord.Native;
 internal sealed class CallPeer : IDisposable
 {
     private readonly RTCPeerConnection pc;
+    private readonly CodecDecoder[] videos = [];
     private readonly IOpusDecoder decoder = OpusCodecFactory.CreateDecoder(SpeechEncoder.Rate, 1);
     private readonly short[] decoded = new short[5760]; // maximum 120 ms Opus frame
     private readonly Queue<RTCIceCandidateInit> pending = new();
@@ -31,7 +32,8 @@ internal sealed class CallPeer : IDisposable
     internal bool Connected => !closed && pc.connectionState == RTCPeerConnectionState.connected;
     internal bool Failed => failed || pc.connectionState is RTCPeerConnectionState.failed or RTCPeerConnectionState.disconnected;
 
-    internal CallPeer(string joinId, JsonArray? servers, Action<JsonObject> send, Action<byte[]> playback, Action changed)
+    internal CallPeer(string joinId, JsonArray? servers, Action<JsonObject> send, Action<byte[]> playback, Action changed,
+        Action<bool, byte[], int, int>? video = null)
     {
         JoinId = joinId;
         this.send = send;
@@ -44,6 +46,25 @@ internal sealed class CallPeer : IDisposable
         });
         var opus = new AudioFormat(AudioCodecsEnum.OPUS, 111, 48000, 2, "minptime=10;useinbandfec=1");
         pc.addTrack(new MediaStreamTrack(opus, MediaStreamStatusEnum.SendRecv));
+        // Match the fixed transceiver order in voice/Peer.ts. Both can start and
+        // stop independently without renegotiating or interrupting audio.
+        if (video != null)
+        {
+            videos = new CodecDecoder[2];
+            for (int i = 0; i < videos.Length; i++)
+            {
+                int slot = i;
+                var vp8 = new VideoFormat(VideoCodecsEnum.VP8, 96, 90000, "max-fs=3600;max-fr=15");
+                pc.addTrack(new MediaStreamTrack(vp8, MediaStreamStatusEnum.SendRecv));
+                videos[i] = new CodecDecoder((pixels, w, h) => video(slot == 0, pixels, w, h),
+                    () => RequestKeyFrame(slot));
+            }
+            pc.OnVideoFrameReceivedByIndex += (slot, _, _, frame, format) =>
+            {
+                if (!closed && (uint)slot < videos.Length && format.Codec == VideoCodecsEnum.VP8)
+                    videos[slot].Receive(frame);
+            };
+        }
         pc.onicecandidate += candidate =>
         {
             if (closed || candidate == null) return;
@@ -89,6 +110,30 @@ internal sealed class CallPeer : IDisposable
         if (!Connected) return;
         try { pc.SendAudio(SpeechEncoder.Samples, encoded); }
         catch (Exception) { if (!closed) Fail(); }
+    }
+
+    internal void SendVideo(bool screen, byte[] encoded)
+    {
+        int slot = screen ? 0 : 1;
+        if (!Connected || slot >= videos.Length || slot >= pc.VideoStreamList.Count) return;
+        try
+        {
+            var stream = pc.VideoStreamList[slot];
+            if (stream.HasVideo && stream.LocalTrack.StreamStatus is MediaStreamStatusEnum.SendRecv or MediaStreamStatusEnum.SendOnly)
+                stream.SendVideoAt(unchecked((uint)(Environment.TickCount64 * 90)), encoded);
+        }
+        catch (Exception) { /* The peer may have left while encoding. */ }
+    }
+
+    private void RequestKeyFrame(int slot)
+    {
+        if (!Connected || slot >= pc.VideoStreamList.Count) return;
+        try
+        {
+            var stream = pc.VideoStreamList[slot];
+            stream.SendRtcpFeedback(new RTCPFeedback(stream.LocalTrack.Ssrc, stream.RemoteTrack.Ssrc, PSFBFeedbackTypesEnum.PLI));
+        }
+        catch (Exception) { /* The transport may be closing. */ }
     }
 
     private void Fail()
@@ -147,6 +192,7 @@ internal sealed class CallPeer : IDisposable
     {
         if (closed) return;
         closed = true;
+        foreach (var video in videos) video.Dispose();
         pc.Dispose();
         lock (decoder) decoder.Dispose();
     }

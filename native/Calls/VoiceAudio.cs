@@ -34,71 +34,75 @@ internal sealed class SpeechEncoder : IDisposable
 
 internal sealed class VoiceAudio : IDisposable
 {
-    private static readonly WaveFormat Pcm = new(SpeechEncoder.Rate, 16, 1);
-    private readonly MixingSampleProvider mixer = new(WaveFormat.CreateIeeeFloatWaveFormat(SpeechEncoder.Rate, 1)) { ReadFully = true };
-    private readonly Dictionary<string, (BufferedWaveProvider Buffer, ISampleProvider Source)> inputs = new();
+    private readonly AudioMixer mixer = new();
     private readonly object captureLock = new();
-    private SpeechEncoder? encoder;
-    private WaveInEvent? mic;
-    private WaveOutEvent? output;
+    private volatile AudioCapture? capture;
+    private volatile WaveInEvent? mic;
+    private volatile WaveOutEvent? output;
+    private volatile int micGain = 200;
+    private volatile bool autoGain = true, noiseSuppression = true;
+
+    public static IReadOnlyList<AudioDevice> InputDevices() => AudioDevice.Enumerate(true);
+    public static IReadOnlyList<AudioDevice> OutputDevices() => AudioDevice.Enumerate(false);
+    public string InputDevice { get; set; } = "";
+    public string OutputDevice { get; set; } = "";
+    public int MicGain { get => micGain; set => micGain = Math.Clamp(value, 0, 800); }
+    public int OutputVolume { get => mixer.Volume; set => mixer.Volume = value; }
+    public bool AutoGain { get => autoGain; set => autoGain = value; }
+    public bool NoiseSuppression { get => noiseSuppression; set => noiseSuppression = value; }
+    public float MicPeak => capture?.Peak ?? 0;
+
     internal event Action<byte[], bool>? Sent;
     internal event Action<string>? Error;
+    internal event Action<string>? PlaybackError;
 
     public void StartPlayback()
     {
         if (output != null) return;
-        var next = new WaveOutEvent { DesiredLatency = 90, NumberOfBuffers = 3 };
+        int index = AudioDevice.Resolve(false, OutputDevice);
+        var next = new WaveOutEvent { DeviceNumber = index, DesiredLatency = 60, NumberOfBuffers = 3 };
         try
         {
             next.Init(new SampleToWaveProvider16(mixer));
             next.PlaybackStopped += (_, args) =>
             {
-                if (next == output && args.Exception != null) Error?.Invoke("Audio playback stopped. Check your output device.");
+                if (next == output) PlaybackError?.Invoke("Audio playback stopped. Check your output device.");
             };
-            next.Play();
             output = next;
+            mixer.SetListening(true);
+            next.Play();
         }
         catch
         {
+            output = null;
+            mixer.SetListening(false);
             next.Dispose();
             throw;
         }
     }
 
-    public Action<byte[]> AddPeer(string id)
-    {
-        var buffer = new BufferedWaveProvider(Pcm) { BufferDuration = TimeSpan.FromMilliseconds(280), DiscardOnBufferOverflow = true };
-        var source = buffer.ToSampleProvider();
-        inputs.Add(id, (buffer, source));
-        mixer.AddMixerInput(source);
-        return pcm =>
-        {
-            if (buffer.BufferedDuration.TotalMilliseconds > 200) buffer.ClearBuffer();
-            buffer.AddSamples(pcm, 0, pcm.Length);
-        };
-    }
-
-    public void RemovePeer(string id)
-    {
-        if (inputs.Remove(id, out var input)) mixer.RemoveMixerInput(input.Source);
-    }
+    public Action<byte[]> AddPeer(string id) => mixer.AddPeer(id);
+    public void RemovePeer(string id) => mixer.RemovePeer(id);
+    public void SetPeerVolume(string id, int percent, bool muted) => mixer.SetPeerVolume(id, percent, muted);
 
     public void StopPlayback()
     {
         var old = output;
         output = null;
+        mixer.SetListening(false);
         old?.Dispose();
-        foreach (var input in inputs.Values) input.Buffer.ClearBuffer();
     }
 
-    public void StartCapture()
+    public void StartCapture(bool meterOnly = false)
     {
         if (mic != null) return;
-        var source = new WaveInEvent { WaveFormat = Pcm, BufferMilliseconds = 20, NumberOfBuffers = 4 };
+        int index = AudioDevice.Resolve(true, InputDevice);
+        var source = new WaveInEvent { DeviceNumber = index, WaveFormat = AudioMixer.Pcm,
+            BufferMilliseconds = 20, NumberOfBuffers = 4 };
         mic = source;
         try
         {
-            encoder = new SpeechEncoder();
+            capture = new AudioCapture(meterOnly);
             source.DataAvailable += Capture;
             source.RecordingStopped += (_, args) =>
             {
@@ -115,19 +119,15 @@ internal sealed class VoiceAudio : IDisposable
         {
             lock (captureLock)
             {
-                if (sender != mic || encoder == null) return;
+                if (sender != mic || capture == null) return;
                 var pcm = MemoryMarshal.Cast<byte, short>(args.Buffer.AsSpan(0, args.BytesRecorded));
-                while (pcm.Length >= SpeechEncoder.Samples)
-                {
-                    var frame = pcm[..SpeechEncoder.Samples];
-                    long energy = 0;
-                    foreach (short sample in frame) energy += sample * sample;
-                    Sent?.Invoke(encoder.Encode(frame), energy > 390000L * frame.Length);
-                    pcm = pcm[SpeechEncoder.Samples..];
-                }
+                capture.Push(pcm, this, Sent);
             }
         }
-        catch (Exception) { Error?.Invoke("Microphone capture failed. Unmute to try again."); }
+        catch (Exception)
+        {
+            if (sender == mic) Error?.Invoke("Microphone capture failed. Unmute to try again.");
+        }
     }
 
     public void StopCapture()
@@ -137,8 +137,8 @@ internal sealed class VoiceAudio : IDisposable
         {
             old = mic;
             mic = null;
-            encoder?.Dispose();
-            encoder = null;
+            capture?.Dispose();
+            capture = null;
         }
         if (old == null) return;
         old.DataAvailable -= Capture;
@@ -149,7 +149,34 @@ internal sealed class VoiceAudio : IDisposable
     {
         StopCapture();
         StopPlayback();
-        mixer.RemoveAllMixerInputs();
-        inputs.Clear();
+        mixer.Clear();
     }
+}
+
+// Keep partial buffers across callbacks. A local meter never constructs an
+// encoder or raises a send event, even if a handler is attached.
+internal sealed class AudioCapture(bool meterOnly) : IDisposable
+{
+    private readonly SpeechEncoder? encoder = meterOnly ? null : new SpeechEncoder();
+    private readonly AudioProcessor processor = new();
+    private readonly short[] frame = new short[SpeechEncoder.Samples];
+    private int used;
+    internal float Peak => processor.Peak;
+
+    internal void Push(ReadOnlySpan<short> pcm, VoiceAudio settings, Action<byte[], bool>? send)
+    {
+        while (!pcm.IsEmpty)
+        {
+            int count = Math.Min(frame.Length - used, pcm.Length);
+            pcm[..count].CopyTo(frame.AsSpan(used));
+            used += count;
+            pcm = pcm[count..];
+            if (used < frame.Length) continue;
+            used = 0;
+            bool speaking = processor.Process(frame, settings.MicGain, settings.AutoGain, settings.NoiseSuppression);
+            if (encoder != null) send?.Invoke(encoder.Encode(frame), speaking);
+        }
+    }
+
+    public void Dispose() => encoder?.Dispose();
 }

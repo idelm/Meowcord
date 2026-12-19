@@ -4,6 +4,7 @@ import { useApp } from '../model'
 import { Avatar, Icon } from '../Navigation'
 import { groupName } from '../social'
 import { Preview } from './index'
+import { Participant } from './Participant'
 import './stage.css'
 
 export function Stage() {
@@ -67,7 +68,8 @@ function CallGrid({title}:{title:string}) {
         if(!person)return null
         const peer=peers.find(p=>p.userId===tile.userId)
         const label=tile.screen?person.name+'’s screen':person.name
-        return <button key={tile.id} className={'call-tile'+(peer?.speaking&&!tile.screen?' speaking':'')+
+        const speaking=me.id===tile.userId ? voice.speaking : peer?.speaking && !peer.muted
+        return <Participant userId={tile.userId} key={tile.id} className={'call-tile'+(speaking&&!tile.screen?' speaking':'')+
           (me.id===tile.userId && !tile.screen?' local':'')}
           onClick={()=>focus(selected?undefined:tile.id)}
           aria-label={(selected?'Show everyone':'Focus '+label)}
@@ -75,7 +77,7 @@ function CallGrid({title}:{title:string}) {
           {tile.track?<Preview track={tile.track}/>:<Avatar user={person} size={58}/>}
           <span className="tile-name">{peer?.muted&&!tile.screen&&<MicOff size={13}/>}{label}</span>
           {tile.screen&&<span className="screen-badge">LIVE</span>}
-        </button>
+        </Participant>
       })}
     </div>}
   </section>

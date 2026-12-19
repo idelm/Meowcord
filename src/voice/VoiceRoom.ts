@@ -6,6 +6,8 @@ export type VoiceMember = {
   userId: string
   socketId?: string
   joinId?: string
+  serverMuted?: boolean
+  serverDeafened?: boolean
   sharing?: boolean
   camera?: boolean
 }
@@ -47,6 +49,9 @@ export class VoiceRoom {
   private camera: MediaStreamTrack | null = null
   private stopMeter: (() => void) | null = null
   private wantsMute = false
+  private serverMuted=false
+  private serverDeafened=false
+  private mixes=new Map<string,{volume:number,muted:boolean}>()
   private state: Snapshot = {
     channelId: null, connecting: null, muted: false, deafened: false,
     speaking: false, sharing: false, requestingMic: false, requestingScreen: false,
@@ -67,6 +72,33 @@ export class VoiceRoom {
   }
 
   snapshot = () => this.state
+
+  getMix = (id:string) => {
+    let mix=this.mixes.get(id)
+    if(!mix) {
+      mix={volume:100,muted:false}
+      try {
+        const saved=JSON.parse(localStorage.getItem('meowcord-mix:'+this.userId+':'+id)??'null')
+        if(Number.isFinite(saved?.volume))mix={volume:Math.min(100,Math.max(0,saved.volume)),muted:saved.muted===true}
+      } catch { /* Private browsing without storage */ }
+      this.mixes.set(id,mix)
+    }
+    return mix
+  }
+
+  setMix = (id:string,mix:{volume:number,muted:boolean}) => {
+    this.mixes.set(id,mix)
+    this.applyMix(id)
+    try { localStorage.setItem('meowcord-mix:'+this.userId+':'+id,JSON.stringify(mix)) } catch { /* Current tab only */ }
+  }
+
+  private applyMix(id:string) {
+    const member=this.members.find(m=>m.userId===id)
+    const mix=this.getMix(id)
+    const peer=this.peers.get(id)
+    peer?.setPlayback(mix.volume,mix.muted || !!member?.serverMuted || !!member?.serverDeafened)
+    peer?.setListenerBlocked(!!member?.serverDeafened)
+  }
 
   private update(patch: Partial<Snapshot>) {
     this.state = { ...this.state, ...patch }
@@ -119,6 +151,19 @@ export class VoiceRoom {
       return
     }
     this.seenSelf = true
+    if(!!me.serverMuted!==this.serverMuted || !!me.serverDeafened!==this.serverDeafened) {
+      this.serverMuted=!!me.serverMuted
+      this.serverDeafened=!!me.serverDeafened
+      if(this.serverMuted || this.serverDeafened) {
+        this.wantsMute=true
+        if(this.serverDeafened) {
+          this.peers.forEach(peer=>peer.deafen(true))
+          this.update({deafened:true})
+        }
+        this.syncMicrophone()
+        this.onError(this.serverDeafened?'A moderator deafened you for this call.':'A moderator muted you for this call.')
+      } else this.onError('Voice restriction lifted. Unmute when ready.')
+    }
     for (const [id, peer] of this.peers) {
       // A leave and immediate rejoin can land in the same React update.
       if (!present.some(m => m.userId === id && m.joinId === peer.joinId)) {
@@ -148,6 +193,7 @@ export class VoiceRoom {
       })
       this.pendingSignals.delete(userId)
     }
+    this.peers.forEach((_,id)=>this.applyMix(id))
     this.peerChanged()
   }
 
@@ -208,6 +254,7 @@ export class VoiceRoom {
     this.session++
     if (this.socket?.connected) this.socket.emit('voice', { channelId: null })
     this.seenSelf = false
+    this.serverMuted=this.serverDeafened=false
     this.joinId = undefined
     this.stopMeter?.()
     this.stopMeter = null
@@ -235,12 +282,14 @@ export class VoiceRoom {
   }
 
   toggleMute = () => {
+    if(this.serverMuted || this.serverDeafened)return this.onError('A moderator muted you for this call.')
     this.wantsMute = this.state.requestingMic || !this.state.muted
     if (this.state.deafened) this.toggleDeafen()
     else this.syncMicrophone()
   }
 
   toggleDeafen = () => {
+    if(this.serverDeafened)return this.onError('A moderator deafened you for this call.')
     const deafened = !this.state.deafened
     this.peers.forEach(peer => peer.deafen(deafened))
     this.update({ deafened })
@@ -248,7 +297,7 @@ export class VoiceRoom {
   }
 
   private syncMicrophone() {
-    const canSpeak = !this.wantsMute && !this.state.deafened
+    const canSpeak = !this.wantsMute && !this.state.deafened && !this.serverMuted && !this.serverDeafened
     const muted = !canSpeak || (!!this.state.channelId && !this.microphone)
     if (this.microphone) this.microphone.enabled = !muted
     this.update({ muted, speaking: !muted && this.state.speaking })
@@ -294,27 +343,50 @@ export class VoiceRoom {
   }
 
   private startMeter(stream: MediaStream) {
-    // Speech activity is local only. Send a boolean on transitions.
+    // Keep the analyser connected to a silent sink. Some browsers suspend
+    // unconsumed graphs or require another user gesture after mic permission.
     try {
       const ctx = new AudioContext()
       const analyser = ctx.createAnalyser()
-      analyser.fftSize = 1024
-      ctx.createMediaStreamSource(stream).connect(analyser)
+      const source = ctx.createMediaStreamSource(stream)
+      const sink = ctx.createGain()
+      sink.gain.value = 0
+      analyser.fftSize = 2048
+      source.connect(analyser).connect(sink).connect(ctx.destination)
+      const resume = () => { if (ctx.state === 'suspended') void ctx.resume().catch(()=>{}) }
+      resume()
+      window.addEventListener('pointerdown',resume)
+      window.addEventListener('keydown',resume)
       const samples = new Float32Array(analyser.fftSize)
       let lastSpeech = -Infinity
+      let floor = 0.0005
       const timer = window.setInterval(() => {
-        if (this.state.muted) return
+        if (this.state.muted || this.state.deafened) { lastSpeech = -Infinity; return }
         analyser.getFloatTimeDomainData(samples)
         let power = 0
         for (const value of samples) power += value * value
-        if (power / samples.length > 0.00036) lastSpeech = performance.now()
-        const speaking = performance.now() - lastSpeech < 350
+        const rms = Math.sqrt(power / samples.length)
+        const now = performance.now()
+        // Measure background sound in pauses, with a fast drop in silence.
+        // A quieter second threshold avoids flicker between syllables.
+        const threshold = Math.max(0.002, floor * 2.8)
+        const voiced = rms > threshold * (this.state.speaking ? 0.72 : 1)
+        if (voiced) lastSpeech = now
+        // Never train the noise floor on a sustained word or quiet sentence.
+        if (!voiced) floor += (Math.min(0.008, rms) - floor) * (rms < floor ? 0.25 : 0.04)
+        const speaking = now - lastSpeech < 430
         if (speaking !== this.state.speaking) {
           this.update({ speaking })
           this.announce()
         }
-      }, 90)
-      this.stopMeter = () => { clearInterval(timer); void ctx.close() }
+      }, 50)
+      this.stopMeter = () => {
+        window.removeEventListener('pointerdown',resume)
+        window.removeEventListener('keydown',resume)
+        clearInterval(timer)
+        source.disconnect()
+        void ctx.close()
+      }
     } catch { /* Voice works without a volume meter. */ }
   }
 

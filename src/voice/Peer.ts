@@ -29,6 +29,7 @@ export class Peer {
   private queue = Promise.resolve()
   private candidates: RTCIceCandidateInit[] = []
   private closed = false
+  private cannotListen = false
   private failed = false
   playbackBlocked = false
   video: MediaStreamTrack | null = null
@@ -79,6 +80,16 @@ export class Peer {
     if (!value) void this.play()
   }
 
+  setPlayback(volume:number, muted:boolean) {
+    this.audio.volume = muted ? 0 : Math.max(0,Math.min(1,volume/100))
+  }
+
+  setListenerBlocked(blocked:boolean) {
+    if (blocked === this.cannotListen) return
+    this.cannotListen = blocked
+    this.syncTracks()
+  }
+
   private run(operation: () => Promise<void>) {
     this.queue = this.queue.then(async () => {
       if (!this.closed) await operation()
@@ -94,7 +105,7 @@ export class Peer {
     for (const slot of this.pc.getTransceivers()) {
       const audio = slot.receiver.track.kind === 'audio'
       const screen = !audio && video++ === 0
-      const track = audio ? this.options.microphone() : screen ? this.options.screen() : this.options.camera()
+      const track = audio ? (this.cannotListen ? null : this.options.microphone()) : screen ? this.options.screen() : this.options.camera()
       if (slot.sender.track !== track) await slot.sender.replaceTrack(track)
       if (!audio && track) {
         const p = slot.sender.getParameters()

@@ -27,7 +27,7 @@ export function canPost(server, channel, id) {
 
 // A moderator cannot affect another moderator, even while that person's
 // elevated permissions are temporarily disabled by a timeout.
-function protectedMember(server, id) {
+export function protectedMember(server, id) {
   return server.ownerId === id || server.roles?.some(role =>
     role.memberIds.includes(id) && role.permissions.includes('moderate'))
 }

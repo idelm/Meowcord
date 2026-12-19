@@ -36,6 +36,7 @@ import { groupName } from './social'
 import { hasPermission, roleColor } from './permissions'
 import { peer, statuses, useApp, type Channel, type User } from './model'
 import { VoicePanel } from './voice'
+import { Participant } from './voice/Participant'
 import { glyphsFor } from './Glyphs'
 
 export function Icon({
@@ -209,9 +210,9 @@ function ChannelRow({ c }: { c: Channel }) {
         data.voice
           .filter((v) => v.channelId === c.id)
           .map((v) => (
-            <button
+            <Participant userId={v.userId}
               key={v.userId}
-              className={'voice-user' + (v.speaking ? ' speaking' : '')}
+              className={'voice-user' + ((v.userId===me.id && joined ? voice.speaking : v.speaking && !v.muted) ? ' speaking' : '')}
               onClick={() => show({ kind: 'profile', user: users[v.userId] })}
             >
               <Avatar user={users[v.userId]} size={23} />
@@ -220,7 +221,7 @@ function ChannelRow({ c }: { c: Channel }) {
               {v.camera && <Video size={14}/>}
               {v.muted && <MicOff size={15} />}
               {v.deafened && <HeadphoneOff size={15} />}
-            </button>
+            </Participant>
           ))}
     </>
   )
@@ -532,7 +533,7 @@ export function Members({ all = false }: { all?: boolean }) {
               {off ? 'Offline' : 'Online'} — {group.length}
             </h3>
             {group.map((u) => (
-              <button
+              <Participant userId={u.id}
                 key={u.id}
                 className="member"
                 title={u.name}
@@ -555,7 +556,7 @@ export function Members({ all = false }: { all?: boolean }) {
                     </small>
                   )}
                 </span>
-              </button>
+              </Participant>
             ))}
           </section>
         )

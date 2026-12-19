@@ -50,6 +50,50 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#DAD9E5"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+  <ControlTemplate x:Key="VoiceBar" TargetType="RepeatButton">
+   <Grid Background="Transparent">
+    <Border Height="5" VerticalAlignment="Center" CornerRadius="2.5" Background="{TemplateBinding Background}"/>
+   </Grid>
+  </ControlTemplate>
+  <Style TargetType="Slider">
+   <Setter Property="Height" Value="22"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+    <Grid Background="Transparent">
+     <Track x:Name="PART_Track">
+      <Track.DecreaseRepeatButton>
+       <RepeatButton Command="Slider.DecreaseLarge" Background="#FFA4C7" Template="{StaticResource VoiceBar}" Focusable="False"/>
+      </Track.DecreaseRepeatButton>
+      <Track.IncreaseRepeatButton>
+       <RepeatButton Command="Slider.IncreaseLarge" Background="#525160" Template="{StaticResource VoiceBar}" Focusable="False"/>
+      </Track.IncreaseRepeatButton>
+      <Track.Thumb>
+       <Thumb Width="15" Height="15" Focusable="False">
+        <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="#F9F3FF" Stroke="#FFA4C7" StrokeThickness="2"/></ControlTemplate></Thumb.Template>
+       </Thumb>
+      </Track.Thumb>
+     </Track>
+    </Grid>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="VoiceToggle" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <DockPanel Background="Transparent">
+     <Border x:Name="pill" Background="#535263" Width="34" Height="19" CornerRadius="10" Margin="0,0,10,0">
+      <Ellipse x:Name="dot" HorizontalAlignment="Left" Fill="#F8F6FF" Height="13" Width="13" Margin="3,0"/>
+     </Border>
+     <ContentPresenter VerticalAlignment="Center"/>
+    </DockPanel>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsChecked" Value="True">
+      <Setter TargetName="pill" Property="Background" Value="#FFA4C7"/>
+      <Setter TargetName="dot" Property="HorizontalAlignment" Value="Right"/>
+      <Setter TargetName="dot" Property="Fill" Value="#22222E"/>
+     </Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style TargetType="ScrollBar"><Setter Property="Width" Value="8"/><Setter Property="Template"><Setter.Value>
    <ControlTemplate TargetType="ScrollBar"><Track x:Name="PART_Track" IsDirectionReversed="True">
     <Track.DecreaseRepeatButton><RepeatButton Opacity="0" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
