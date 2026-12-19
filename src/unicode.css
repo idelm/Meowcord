@@ -1,0 +1,25 @@
+/* Windows normally displays pairs of region letters instead of flags.
+   Twemoji Country Flags 0.1.10, unmodified. See ./flags/LICENSE.md. */
+@font-face {
+  font-family:'Twemoji Country Flags';
+  src:url('./flags/TwemojiCountryFlags.woff2') format('woff2');
+  unicode-range:U+1F1E6-1F1FF,U+1F3F4,U+E0062-E0063,U+E0065,U+E0067,U+E006C,U+E006E,U+E0073-E0074,U+E0077,U+E007F;
+  font-display:swap;
+}
+.body,.write textarea,.reactions button span,.quote,.edit-box textarea {
+  font-family:'Twemoji Country Flags','Inter Variable',system-ui,sans-serif;
+}
+.unicode-search,.unicode-tabs {display:flex;align-items:center;gap:3px}
+.unicode-search {background:var(--deep,#17171f);border-radius:9px;padding:0 9px;color:var(--muted)}
+.unicode-picker .unicode-search input,.unicode-search select {color:var(--ink);border:0;background:transparent;outline:0;min-width:0;padding:9px 5px}
+.unicode-search input {flex:1}
+.unicode-search:focus-within {box-shadow:0 0 0 1px var(--accent)}
+.unicode-search select {width:48px;cursor:pointer;font-size:17px}
+.unicode-search option {background:var(--back,#292934)}
+.unicode-tabs {margin:8px 0 10px;justify-content:space-between}
+.unicode-tabs button {color:var(--muted);height:30px;flex:1;border-radius:6px}
+.unicode-tabs button:hover,.unicode-tabs button[aria-pressed=true] {color:var(--accent);background:var(--hover)}
+.unicode-results {max-height:min(31dvh,275px);overflow-y:auto;overscroll-behavior:contain;align-content:start}
+.emoji-grid.unicode-results button {font-family:'Twemoji Country Flags','Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;font-size:23px;min-width:0}
+.unicode-picker h3 {margin:0 3px 8px}
+.emoji-popup:has(.unicode-picker) {width:min(388px,100%)}

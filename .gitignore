@@ -20,3 +20,8 @@ release/
 **/credentials.json
 **/hostname.txt
 **/route.yml
+native/bin/
+native/obj/
+*.pdb
+*.csproj.user
+.vs/

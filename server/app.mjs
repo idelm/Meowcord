@@ -10,6 +10,7 @@ import { Server } from 'socket.io'
 import { Store } from './store.mjs'
 import { registerChat } from './chat.mjs'
 import { registerAuth } from './auth.mjs'
+import { registerGifs } from './gifs.mjs'
 import { registerEmbeds } from './embeds.mjs'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -114,7 +115,7 @@ export function createApp({ dataDir, seed, host = '127.0.0.1', setupKey,
   app.use((req, res, next) => {
     if (!allowed(req)) return res.sendStatus(403)
     res.set({
-      'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://static.klipy.com https://static1.klipy.com https://static2.klipy.com https://media.klipy.com; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self' https://api.klipy.com " +
+      'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://static.klipy.com https://static1.klipy.com https://static2.klipy.com https://media.klipy.com https://nekos.best; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self' https://api.klipy.com " +
         (isSecure(req) ? 'wss://' : 'ws://') + req.headers.host + "; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
@@ -161,6 +162,7 @@ export function createApp({ dataDir, seed, host = '127.0.0.1', setupKey,
   const { broadcast, canSeeFile } = registerChat(io, store, discardUnused, auth,
     () => ({publicUrl, iceServers: publicUrl ? iceServers : []}))
   registerEmbeds(app,auth)
+  registerGifs(app,auth)
   app.get('/api/health', (req, res) => res.json({ ok: true, app: 'Meowcord', needsSetup: !store.accounts.size, publicUrl }))
   const uploading = new Map()
   app.post('/api/upload', (req, res) => {

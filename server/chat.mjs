@@ -129,6 +129,8 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       }
       socket.emit('state', {
         meId, ...connectionInfo(),
+        ...(meId === 'me' && { accountInvite: store.accountInvites.get('me')?.code }),
+        gifFavorites: store.gifFavorites.get(meId)?.items || [],
         relationships,
         servers: visibleServers.map(s => publicServer(s,meId)),
         channels: visibleChannels,
@@ -141,10 +143,17 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
     }
   }
 
+  function rotateAccountInvite(userId) {
+    check(userId === 'me', 'Only the original host can change the account invitation.')
+    store.save(['accountInvites', { id: 'me', code: randomBytes(24).toString('base64url') }])
+  }
+
   io.use((socket, next) => {
     try {
       const session = auth.session(socket.request)
       if (!session) return next(new Error('Sign in required.'))
+      // Provision on the host's first connection, including older v2 databases.
+      if (session.userId === 'me' && !store.accountInvites.has('me')) rotateAccountInvite(session.userId)
       socket.data.userId = session.userId
       socket.data.sessionId = session.id
       socket.data.expiresAt = session.expiresAt
@@ -236,6 +245,23 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
     registerPermissions({on,store,userId,owner,channels,voice,check,string})
     registerPolls({on, store, userId, message, channel, check, string, assertPost, mayManage})
 
+    on('rotateAccountInvite', () => rotateAccountInvite(userId))
+
+    on('favoriteGif', ({ url, title, saved, preview, klipy }) => {
+      const key = string(url, 2048)
+      const items = (store.gifFavorites.get(userId)?.items || []).filter(item => item.url !== key)
+      if (saved !== false) {
+        check(items.length < 100, 'Remove a favorite before adding another.')
+        if (key.startsWith('/uploads/')) {
+          check(uploads.get(key)?.attachment.type === 'image/gif' && canSeeFile(userId,key), 'GIF unavailable.')
+        } else check(/^https:\/\/[^\s]+$/i.test(key) || /^meow:(hello|yay|love|lol|nope|wow|sleep|gg)$/.test(key),
+          'Choose a GIF or an HTTPS link.')
+        items.unshift({url:key,title:string(title,160),...(klipy===true && {klipy:true}),
+          ...(typeof preview==='string' && /^https:\/\/[^\s]{1,2000}$/i.test(preview) && {preview})})
+      }
+      store.save(['gifFavorites',{id:userId,items}])
+    })
+
     on('profile', patch => {
       const current = users.get(userId)
       const user = { ...current }
@@ -252,7 +278,7 @@ export function registerChat(io, store, discardUnused, auth, connectionInfo) {
       }
       if ('avatar' in patch && patch.avatar !== user.avatar) {
         const avatar = string(patch.avatar, 128)
-        check(/^\/art\/(?:[1-9]|1[0-6])\.webp$/.test(avatar) || uploaded(avatar).type.startsWith('image/'),
+        check(/^\/art\/(?:[13-9]|1[0-6])\.webp$/.test(avatar) || uploaded(avatar).type.startsWith('image/'),
           'Please choose an image.')
         user.avatar = avatar
       }

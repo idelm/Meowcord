@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Meowcord.Native</RootNamespace>
+    <AssemblyName>Meowcord</AssemblyName>
+    <Version>2.2.0</Version>
+    <ApplicationIcon>..\launcher\Meowcord.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\launcher\DesktopHost.cs;..\launcher\QuickTunnel.cs"/>
+    <Resource Include="..\launcher\Meowcord.ico" Link="Meowcord.ico" />
+    <Resource Include="..\src\gifs\loops\*.gif" Link="loops\%(Filename)%(Extension)" />
+    <Resource Include="..\src\emoji.json" Link="emoji.json" />
+    <Resource Include="..\public\art\banner.webp" Link="banner.webp" />
+    <Resource Include="NOTICES.txt" />
+    <PackageReference Include="SkiaSharp" Version="3.119.2" />
+    <PackageReference Include="SIPSorcery" Version="10.0.23" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+  </ItemGroup>
+</Project>

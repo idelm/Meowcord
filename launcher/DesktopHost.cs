@@ -1,12 +1,14 @@
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Threading;
-using System.Web.Script.Serialization;
+#nullable disable
+#pragma warning disable SYSLIB0014
+using HostApp = Meowcord.Native.HostPaths;
+using System.Text.Json;
 
 internal sealed class DesktopHost : IDisposable
 {
@@ -25,7 +27,7 @@ internal sealed class DesktopHost : IDisposable
         get
         {
             foreach (string file in new[] { "dist/index.html", "server/index.mjs", "launcher/run.mjs" })
-                if (!File.Exists(Path.Combine(Meowcord.Folder, file))) return false;
+                if (!File.Exists(Path.Combine(HostApp.Folder, file))) return false;
             return true;
         }
     }
@@ -40,14 +42,14 @@ internal sealed class DesktopHost : IDisposable
         var key = new byte[32];
         using (var random = RandomNumberGenerator.Create()) random.GetBytes(key);
         setupKey = Convert.ToBase64String(key).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        string node = Path.Combine(Meowcord.Folder, "runtime", "node.exe");
+        string node = Path.Combine(HostApp.Folder, "runtime", "node.exe");
         if (!File.Exists(node))
         {
             node = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe");
             if (!File.Exists(node)) node = "node.exe";
         }
         var info = new ProcessStartInfo(node, "launcher/run.mjs") {
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Meowcord.Folder,
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = HostApp.Folder,
             RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true
         };
         info.EnvironmentVariables["PORT"] = "4178";
@@ -110,10 +112,11 @@ internal sealed class DesktopHost : IDisposable
             {
                 var buffer = new char[4096];
                 int count = stream.ReadBlock(buffer, 0, buffer.Length);
-                var info = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(new string(buffer, 0, count));
-                if (!Running || (string)info["app"] != "Meowcord" || !(bool)info["ok"] ||
-                    (info["publicUrl"] as string ?? "") != expectedOrigin) throw new InvalidDataException();
-                return (bool)info["needsSetup"];
+                using var document = JsonDocument.Parse(new string(buffer, 0, count));
+                var data = document.RootElement;
+                if (!Running || data.GetProperty("app").GetString() != "Meowcord" || !data.GetProperty("ok").GetBoolean() ||
+                    (data.GetProperty("publicUrl").GetString() ?? "") != expectedOrigin) throw new InvalidDataException();
+                return data.GetProperty("needsSetup").GetBoolean();
             }
         }
         catch (Exception)

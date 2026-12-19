@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Heart, ImageOff, Link2, Search, X } from 'lucide-react'
-import { bundled, favorites, https, originals, picks, type Choice } from './collection'
+import { bundled, https, originals, picks, isReaction, isUpload, type Choice } from './collection'
+import { useFavorites } from './Favorite'
 import { hasKlipy, klipyMedia, resolveKlipy, searchKlipy } from './klipy'
 import './gifs.css'
 
@@ -12,6 +13,7 @@ async function previewFor(item: Choice, signal: AbortSignal): Promise<Preview> {
   const local = bundled(item.url)
   if (local) return { url: local }
   const source = item.preview || item.url
+  if (isUpload(source)||isReaction(source)) return {url:source}
   if (!https(source)) throw Error()
   if (hasKlipy && klipyMedia(source)) return { url: source }
   const klipy = await resolveKlipy(source, signal)
@@ -39,14 +41,18 @@ function Tile({
   const root = useRef<HTMLDivElement>(null)
   const [media, setMedia] = useState<Preview>()
   const [failed, fail] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   useEffect(() => {
+    setMedia(undefined)
+    setLoaded(false)
+    fail(false)
     const controller = new AbortController()
     // Only request visible GIFs. Opening the picker works without external media.
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return
       observer.disconnect()
       previewFor(item, controller.signal)
-        .then(setMedia)
+        .then(value => { if (!controller.signal.aborted) setMedia(value) })
         .catch(() => {
           if (!controller.signal.aborted) fail(true)
         })
@@ -60,7 +66,9 @@ function Tile({
   return (
     <div className="gif-result" ref={root}>
       <button
+        type="button"
         disabled={busy || failed}
+        aria-busy={!loaded && !failed}
         className="gif-send"
         title={'Send ' + item.title}
         aria-label={'Send ' + item.title}
@@ -71,13 +79,13 @@ function Tile({
             <ImageOff size={17} />
             Preview unavailable
           </span>
-        ) : !media ? (
-          <span className="gif-pending">Loading…</span>
-        ) : media.video ? (
-          <video playsInline muted autoPlay loop src={media.url} onError={() => fail(true)} />
+        ) : !media ? null : media.video ? (
+          <video playsInline muted autoPlay loop src={media.url} onLoadedData={()=>setLoaded(true)} onError={() => fail(true)} />
         ) : (
-          <img alt="" src={media.url} referrerPolicy="no-referrer" onError={() => fail(true)} />
+          <img alt="" src={media.url} referrerPolicy="no-referrer" onLoad={()=>setLoaded(true)} onError={() => fail(true)} />
         )}
+        {!failed && !loaded && <span className="gif-pending">Loading…</span>}
+        {loaded && isReaction(item.url) && <span className="gif-caption">{item.title}</span>}
         {item.creator && <span className="gif-byline">@{item.creator}</span>}
       </button>
       <button
@@ -94,9 +102,8 @@ function Tile({
   )
 }
 
-export function GifPicker({ user, send, close }: Props) {
-  const key = 'meowcord:gifs:' + user
-  const [saved, save] = useState(() => favorites(key))
+export function GifPicker({ send, close }: Props) {
+  const {saved,toggle}=useFavorites()
   const [tab, setTab] = useState<Tab>('Browse')
   const [query, search] = useState('')
   const [busy, setBusy] = useState(false)
@@ -106,12 +113,14 @@ export function GifPicker({ user, send, close }: Props) {
   const [remoteError, setRemoteError] = useState('')
   const panel = useRef<HTMLDivElement>(null)
   const term = query.trim()
+  const useKlipy = tab === 'KLIPY' || (tab === 'Browse' && hasKlipy && !/\banime\b/i.test(term))
   const link = /^https?:\/\//i.test(term)
   const validLink = link && https(term)
   const catalog = tab === 'Favorites' ? saved : [...originals, ...picks]
   const words = term.toLowerCase().split(/\s+/)
   const matches = catalog.filter((item) =>
-    words.every((w) => (item.title + ' ' + (item.tags || '')).toLowerCase().includes(w)),
+    words.every((w) => (item.title + ' ' + (item.tags || '') +
+      (isReaction(item.url)?' anime '+item.url.split('/')[5]:'')).toLowerCase().includes(w)),
   )
   const items: Choice[] = link
     ? validLink
@@ -119,14 +128,14 @@ export function GifPicker({ user, send, close }: Props) {
       : []
     : tab === 'KLIPY'
       ? remote
-      : matches
+      : [...matches,...remote]
 
   useEffect(() => {
     if (panel.current) panel.current.scrollTop = 0
     announce('')
     setRemoteError('')
     results([])
-    if (tab !== 'KLIPY' || link || !hasKlipy) {
+    if (tab === 'Favorites' || link || (tab==='Browse'&&(!term||term.length>80||/[:\/\\#@?=]/.test(term)))) {
       load(false)
       return
     }
@@ -135,10 +144,21 @@ export function GifPicker({ user, send, close }: Props) {
     const timer = window.setTimeout(
       async () => {
         try {
-          const fetched = await searchKlipy(term, controller.signal)
-          if (!controller.signal.aborted) results(fetched.map((item) => ({ ...item, klipy: true })))
+          if (useKlipy) {
+            const fetched = await searchKlipy(term, controller.signal)
+            if (!controller.signal.aborted) results(fetched.map((item) => ({ ...item, klipy: true })))
+          } else {
+            const response=await fetch('/api/gifs?q='+encodeURIComponent(term),{signal:controller.signal})
+            if (response.status===429 && !controller.signal.aborted) {
+              setRemoteError('Too many GIF searches. Try again in a few seconds.')
+              return
+            }
+            if (!response.ok) throw Error()
+            const {items}=await response.json()
+            if (!controller.signal.aborted) results(items)
+          }
         } catch {
-          if (!controller.signal.aborted) setRemoteError('Couldn’t load KLIPY. Try the website below.')
+          if (!controller.signal.aborted) setRemoteError('Couldn’t reach online GIF search. Try again in a moment.')
         } finally {
           if (!controller.signal.aborted) load(false)
         }
@@ -149,33 +169,17 @@ export function GifPicker({ user, send, close }: Props) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [tab, term, link])
-
-  function toggle(item: Choice) {
-    const active = saved.some((f) => f.url === item.url)
-    if (!active && saved.length >= 100) {
-      announce('Remove a favorite before adding another.')
-      return
-    }
-    const next = active ? saved.filter((f) => f.url !== item.url) : [item, ...saved]
-    save(next)
-    try {
-      localStorage.setItem(key, JSON.stringify(next))
-      announce('')
-    } catch {
-      announce('Favorites couldn’t be saved on this device.')
-    }
-  }
+  }, [tab, term, link, useKlipy])
 
   async function choose(item: Choice) {
     if (busy) return
     setBusy(true)
     try {
       const src = bundled(item.url)
-      if (src) {
-        const response = await fetch(src)
-        if (!response.ok) throw Error()
-        const file = new File([await response.blob()], 'meowcord-' + item.url.slice(5) + '.gif', {
+      if (src || isUpload(item.url)) {
+        const response = await fetch(src||item.url)
+        if (!response.ok || !response.headers.get('content-type')?.startsWith('image/gif')) throw Error()
+        const file = new File([await response.blob()], src?'meowcord-' + item.url.slice(5) + '.gif':'favorite.gif', {
           type: 'image/gif',
         })
         await send(file)
@@ -203,7 +207,7 @@ export function GifPicker({ user, send, close }: Props) {
       ? 'Tap a heart to save a GIF here.'
       : link
         ? 'Paste an HTTPS GIF link.'
-        : 'No matching GIFs. Try another search.'
+        : 'No matches. Try an anime title or reaction, or search KLIPY below.'
   const groups: [string, Choice[]][] =
     tab === 'Browse' && !link && !term
       ? [
@@ -262,7 +266,7 @@ export function GifPicker({ user, send, close }: Props) {
       </div>
       {tab === 'Browse' && !link && (
         <div className="gif-filters">
-          {['Happy', 'Love', 'Laugh', 'Sleep', 'Dance'].map((tag) => (
+          {['Anime', 'Happy', 'Love', 'Laugh', 'Sleep', 'Dance'].map((tag) => (
             <button
               key={tag}
               type="button"
@@ -296,7 +300,7 @@ export function GifPicker({ user, send, close }: Props) {
               </div>
             ),
         )}
-        {!items.length && <p role="status">{loading ? 'Finding GIFs…' : remoteError || empty}</p>}
+        {(!items.length || remoteError || loading) && <p role="status">{loading ? 'Finding GIFs…' : remoteError || empty}</p>}
         {validLink && (
           <button className="gif-link" disabled={busy} onClick={() => choose(items[0])}>
             Send link
@@ -305,7 +309,7 @@ export function GifPicker({ user, send, close }: Props) {
       </div>
       <footer>
         <span>
-          {link ? 'Tap the preview to send' : tab === 'KLIPY' ? 'Powered by KLIPY' : 'Select a GIF to send'}
+          {link ? 'Tap the preview to send' : useKlipy ? 'Powered by KLIPY' : tab==='Browse'?'Anime GIFs via nekos.best':'Select a GIF to send'}
         </span>
         <a href={providerUrl} target="_blank" rel="noreferrer noopener">
           Search KLIPY

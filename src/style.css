@@ -1089,3 +1089,9 @@ img {
     animation: none !important;
   }
 }
+.brand-tools {display:grid;margin-left:auto;gap:2px;letter-spacing:normal}
+.brand-tools button {white-space:nowrap;font:600 10px/1.4 ui-monospace,monospace;color:var(--muted);border-radius:7px}
+.brand-tools .brand-invite {font:750 13px/1.1 var(--rounded);color:var(--accent);background:var(--pink-soft);gap:5px;padding:5px 9px}
+.brand-tools button:hover {color:var(--accent);background:var(--hover)}
+@media(max-width:1240px){.brand{font-size:21px;gap:6px;padding:0 10px}.brand img{width:32px}.brand .close-drawer{margin-left:2px}}
+@media(max-width:420px){.brand{font-size:19px}.brand img{width:27px}}

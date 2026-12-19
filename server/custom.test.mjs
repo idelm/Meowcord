@@ -11,7 +11,7 @@ import { createApp } from './app.mjs'
 import { seed } from './seed.mjs'
 
 const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64')
-test('Custom emoji use private server uploads, persist across cleanup and release only unreferenced files',async t=>{
+test('Custom emoji and stickers use private uploads, persist across cleanup and release only unreferenced files',async t=>{
   const dataDir = mkdtempSync(join(tmpdir(),'meowcord-emoji-'))
   const setupKey = randomBytes(32).toString('hex')
   const clients = new Set()
@@ -77,11 +77,17 @@ test('Custom emoji use private server uploads, persist across cleanup and releas
   for (const name of ['meow3','🐱','bad code','a'.repeat(33)]) await owner.call('addEmoji',{...emoji,name},false)
   const {id}=await owner.call('addEmoji',emoji)
   await owner.call('addEmoji',{...emoji,name:'cat_loop'},false)
+  await owner.call('addEmoji',{...emoji,name:'cat_loop',kind:'sticker'},false)
+  await owner.call('addEmoji',{...emoji,name:'bad_kind',kind:'other'},false)
+  const sticker=await owner.call('addEmoji',{...emoji,name:'hello_sticker',kind:'sticker'})
   assert.equal(await guest.access(url),404)
   await guest.call('join',{invite:owner.snap.servers.find(s=>s.id===serverId).invite})
-  assert.deepEqual(guest.snap.servers.find(s=>s.id===serverId).emojis,[{id,url,name:'cat_loop'}])
+  assert.deepEqual(guest.snap.servers.find(s=>s.id===serverId).emojis,[
+    {id,url,name:'cat_loop'}, {id:sticker.id,url,name:'hello_sticker',kind:'sticker'}
+  ])
   assert.equal(await guest.access(url),200)
   await guest.call('removeEmoji',{serverId,id},false)
+  await guest.call('removeEmoji',{serverId,id:sticker.id},false)
   await guest.call('leaveServer',{id:serverId})
   assert.equal(await guest.access(url),404)
 
@@ -93,6 +99,9 @@ test('Custom emoji use private server uploads, persist across cleanup and releas
   await start()
   owner=await connect('owner',null,owner.cookie)
   guest=await connect('guest',null,guest.cookie)
+  assert.equal(await owner.access(url),200)
+  assert.equal(owner.snap.servers.find(s=>s.id===serverId).emojis[1].kind,'sticker')
+  await owner.call('removeEmoji',{serverId,id:sticker.id})
   assert.equal(await owner.access(url),200)
   const homeEmoji=await owner.call('addEmoji',{...emoji,serverId:home.id})
   await owner.call('deleteServer',{id:serverId})

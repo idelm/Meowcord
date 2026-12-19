@@ -68,7 +68,7 @@ export function favorites(key: string): Choice[] {
           (entry) =>
             typeof entry?.title === 'string' &&
             typeof entry?.url === 'string' &&
-            (https(entry.url) || bundled(entry.url)),
+            (https(entry.url) || bundled(entry.url) || isUpload(entry.url)),
         )
         .slice(0, 100)
   } catch {
@@ -76,3 +76,5 @@ export function favorites(key: string): Choice[] {
   }
   return []
 }
+export const isUpload=(url:string)=>/^\/uploads\/[a-f0-9]{48}$/.test(url)
+export const isReaction=(url:string)=>/^https:\/\/nekos\.best\/api\/v2\/[a-z]+\/[0-9a-f-]{36}\.gif$/.test(url)

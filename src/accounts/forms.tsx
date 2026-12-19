@@ -45,6 +45,7 @@ export function AccessForm({setup,invite,setupKey,submit}:{
   const [mode,switchTo]=useState<Mode>(setup||invite?'register':'login')
   const [username,setUsername]=useState('')
   const [inviteValue,editInvite]=useState(invite)
+  const accountOnly=inviteValue.includes('#account=')
   const [manualSetup,useManualKey]=useState(!setupKey)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
@@ -69,7 +70,7 @@ export function AccessForm({setup,invite,setupKey,submit}:{
       if(login)await submit('login',{username,password:value(fields,'password')})
       else if(register)await submit('register',{
         username,password:checkedPassword(fields),name:value(fields,'name').trim()||username,
-        ...(setup?{setupKey:manualSetup?value(fields,'setupKey').trim():setupKey}:{invite:inviteValue.trim()}),
+        ...(setup?{setupKey:manualSetup?value(fields,'setupKey').trim():setupKey}:accountOnly?{accountInvite:inviteValue.trim()}:{invite:inviteValue.trim()}),
       })
       else await submit('recover',{username,recoveryKey:value(fields,'recoveryKey').trim(),newPassword:checkedPassword(fields)})
     }catch(err){
@@ -81,7 +82,7 @@ export function AccessForm({setup,invite,setupKey,submit}:{
 
   return <>
     <h1>{heading}</h1>
-    <p className="account-caption">{caption}</p>
+    <p className="account-caption">{accountOnly&&register&&!setup?'Create an account without joining any servers.':caption}</p>
     <form key={mode} onSubmit={send}>
       <fieldset disabled={busy}>
         {setup&&manualSetup&&<SecretInput label="Setup key" name="setupKey" token

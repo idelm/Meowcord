@@ -4,6 +4,7 @@ import { Avatar, Icon } from './Navigation'
 import { filesize, fullDate, preview, shortTime, useApp, type Attachment, type Message } from './model'
 import { Composer } from './Composer'
 import { Embeds } from './Embeds'
+import { Favorite } from './gifs/Favorite'
 import { glyphsFor } from './Glyphs'
 import { Text, copyText } from './messaging/Markdown'
 import { PollCard } from './messaging/Polls'
@@ -24,13 +25,13 @@ function AttachmentView({ file, onLoad }: { file: Attachment; onLoad: () => void
   const { show } = useApp()
   if (file.type.startsWith('image/'))
     return (
-      <button className="photo" onClick={() => show({ kind: 'photo', file })}>
+      <div className="chat-media"><button className="photo" onClick={() => show({ kind: 'photo', file })}>
         <img
           src={file.url}
           alt={file.name}
           onLoad={onLoad}
         />
-      </button>
+      </button>{file.type==='image/gif'&&<Favorite url={file.url} title={file.name}/>}</div>
     )
   if (file.type.startsWith('video/'))
     return <video controls preload="metadata" src={file.url} onLoadedMetadata={onLoad} />

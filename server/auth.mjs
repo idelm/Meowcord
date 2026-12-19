@@ -48,6 +48,21 @@ function inviteCode(input) {
   }
 }
 
+function accountCode(input, origin) {
+  if (typeof input !== 'string' || input.length > 1024) return ''
+  const value = input.trim()
+  if (/^[A-Za-z0-9_-]{32}$/.test(value)) return value
+  try {
+    const url = new URL(value)
+    // The host's local-only web UI copies its current loopback address.
+    const local = url.protocol === 'http:' && url.origin === origin && ['127.0.0.1', 'localhost'].includes(url.hostname)
+    if ((!local && url.protocol !== 'https:') || url.username || url.password || url.pathname !== '/' || url.search) return ''
+    return /^#account=([A-Za-z0-9_-]{32})$/.exec(url.hash)?.[1] || ''
+  } catch {
+    return ''
+  }
+}
+
 // Keep at most two 128 MiB scrypt jobs in flight. The combined per-IP and
 // per-username bounds also cap the tracking map for untrusted input.
 function throttle() {
@@ -196,13 +211,24 @@ export function registerAuth(app, store, {
   router.post('/register', async (req, res) => {
     const first = store.accounts.size === 0
     const body = req.body ?? {}
-    const code = inviteCode(body.invite)
+    // Registration modes are disjoint. Never try another invitation type
+    // after validation fails, including if the link changed during scrypt.
+    const accountOnly = body.accountInvite !== undefined && body.accountInvite !== ''
+    const code = accountOnly ? accountCode(body.accountInvite, req.headers.origin) : inviteCode(body.invite)
+    function validateInvite() {
+      if (!accountOnly) return invitation(code)
+      const current = store.accountInvites.get('me')?.code
+      requireInput((body.invite === undefined || body.invite === '') && code && current &&
+        store.accounts.has('me') && equal(digest(current), digest(code)),
+        'Use a valid account invitation to create an account.', 403)
+      return null
+    }
     if (first) {
       requireInput(allowSetup(req), 'The host must set up this server on their own computer first.', 403)
       requireInput(typeof setupKey === 'string' && setupKey.length > 0 && typeof body.setupKey === 'string' &&
         equal(digest(setupKey), digest(body.setupKey)), 'A valid private setup key is required.', 403)
     } else {
-      invitation(code)
+      validateInvite()
     }
     const username = handle(body.username)
     const name = typeof body.name === 'string' ? body.name.trim() || username : username
@@ -213,7 +239,8 @@ export function registerAuth(app, store, {
     // scrypt runs. Validate ownership and membership against current records.
     requireInput(!first || store.accounts.size === 0, 'This host is already set up. Ask for an invitation.', 409)
     requireInput(!store.accountByName(username), 'That username is already in use.', 409)
-    const avatar = [14, 15, 16, 11][store.accounts.size - 1] ?? ((store.accounts.size + 3) % 16 + 1)
+    const avatars = [1,14,15,16,11,8,9,10,12,13,3,4,5,6,7]
+    const avatar = avatars[store.accounts.size % avatars.length]
     const user = {
       color: first ? '#ffa3c7' : '#91c9fa', status: 'online', avatar: '/art/' + (first ? 1 : avatar) + '.webp',
       ...store.users.get(id), id, username, name, bio: '', activity: ''
@@ -222,8 +249,8 @@ export function registerAuth(app, store, {
     if (first) {
       changes.push(...privateGroup(id))
     } else {
-      const server = invitation(code)
-      changes.push(['servers', { ...server, memberIds: [...server.memberIds, id] }])
+      const server = validateInvite()
+      if (server) changes.push(['servers', { ...server, memberIds: [...server.memberIds, id] }])
     }
     issue(req, res, id, changes, recoveryKey)
   })

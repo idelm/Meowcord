@@ -14,9 +14,12 @@ for(const name of libraries){
   notices+='\n\n'
 }
 notices+=readFileSync(join(root,'public/emoji/LICENSE.txt'),'utf8')
+notices+='\n\n'+readFileSync(join(root,'native/EMOJI-LICENSE.txt'),'utf8')
+notices+='\n\n'+readFileSync(join(root,'src/flags/LICENSE.md'),'utf8')
 writeFileSync(join(root,'CREDITS.txt'),notices)
 mkdirSync(join(dest,'runtime'),{recursive:true})
 for(const f of ['dist','launcher','docs','README.md','CREDITS.txt','ARTWORK.md','Meowcord.exe'])cpSync(join(root,f),join(dest,f),{recursive:true})
+copyFileSync('native/NOTICES.txt',join(dest,'WINDOWS-NOTICES.txt'))
 copyFileSync(process.execPath,join(dest,'runtime/node.exe'))
 copyFileSync('runtime/Node-LICENSE.txt',join(dest,'runtime/LICENSE.txt'))
 execFileSync(process.execPath,['scripts/bundle.mjs',dest],{stdio:'inherit',windowsHide:true})

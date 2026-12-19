@@ -1,12 +1,19 @@
 # Meowcord
 
-A self-hosted group chat with voice and video calls, screen sharing, GIFs and a soft spot for cats. One person runs the host. Friends can join from a browser or open the Windows launcher.
+A self-hosted group chat with voice and video calls, screen sharing, GIFs and a soft spot for cats. One person runs the host. Friends can join from a browser or use the native Windows app.
 
-[Download the Windows launcher](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord.exe) · [Download the Windows x64 host](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord-Host-Windows-x64.zip) · [All releases](https://github.com/idelm/Meowcord/releases)
+[Download the Windows app](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord.exe) · [Download the Windows x64 host](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord-Host-Windows-x64.zip) · [All releases](https://github.com/idelm/Meowcord/releases)
 
 ![Friends channel and GIF picker on a test host](docs/preview.png)
 
-## What's new in 2.1
+## What's new in 2.2
+
+- **Native Windows client.** Meowcord.exe is a self-contained Windows x64 app built with WPF. It uses the same accounts, chats, uploads and calls as the browser client. Native calls are audio-only and start muted. Use the browser for camera video, screen sharing, the live bandwidth display, advanced searches and appearance preferences.
+- **Account invitations.** The host owner can use **Invite** beside the Meowcord name to let someone register without joining a server. Send the link privately. They land on Friends and can add friends by username. A server’s own invitation still joins that server. Click the short server ID to copy the full identifier. It grants no access.
+- **GIFs, emoji and stickers.** Search by anime title or reaction, try “anime”, or paste a link. Tap a heart on a GIF in chat to save it, including a directly uploaded GIF. Open **GIF → Favorites** on either client to send it again. An uploaded favorite requires continued access to the original file. Search Unicode emoji by name, browse categories and choose a skin tone. Server owners can upload up to 50 custom emoji and stickers combined.
+- **Windows notices.** The [third-party notices](native/NOTICES.txt) are bundled under **About Meowcord**. See the SIPSorcery license for additional geographic restrictions on the voice library.
+
+## Browser features
 
 - **Friends and group chats.** Choose the speech bubble at the top left. Add friends by username on the same host, accept or decline requests, block direct contact and create group DMs with up to ten people. Blocking preserves shared groups, shared servers and chat history.
 - **Discussions.** Choose Threads in a text channel, or Create thread on a message. Use a forum channel for longer discussions with titles. A thread follows its parent channel's access rules. Deleting the parent deletes all its threads.
@@ -24,31 +31,31 @@ Open the bandwidth readout in the voice panel to estimate data usage per hour fr
 
 ## Invite friends
 
-1. Extract the **entire host ZIP** to a writable folder on your PC. Open **Meowcord.exe** inside it and choose **Host your own server → Start internet host**.
+1. Extract the **entire host ZIP** to a writable folder on your PC. Open **Meowcord.exe** inside it and choose **Start internet host**.
 2. In the window that opens on your PC, create your owner account. Save the recovery key somewhere private. The local setup page is for you alone.
-3. Click your server banner and choose **Invite people**. Copy the HTTPS invitation and send it privately. A fresh address can take a minute or two to start working. Keep the host running while you chat.
+3. Use **Invite** next to Meowcord for account-only access. To register and join your server at once, use **Invite to server** on Windows or **Invite people** under the server banner in the browser. Send the HTTPS link privately.
 4. Friends can open the invitation in a browser or paste it into their standalone **Meowcord.exe**. Each friend chooses a username, display name and unique password, and saves their own recovery key.
 
-Your account starts with a private **Friends** server, an empty **#general** channel and a **Lounge** voice room. Only people you invite can join. Choose **Invite friends** in the empty channel, or use **+** to create another server. You can rename or delete any server you own.
+The host owner starts with a private **Friends** server, an empty **#general** channel and a **Lounge** voice room. Only people you invite can join. Choose **Invite friends** in the empty channel, or use **+** to create another server. You can rename or delete any server you own.
 
-The host panel can stop sharing, copy the sign-in address for existing members or shut down the server. Closing the panel leaves it running in the Windows notification area. Right-click the cat to quit. The Windows launcher uses Chrome or Edge in an app window where available. The executable is unsigned.
+Use the hosting control beside your profile to copy the sign-in address, stop sharing or stop hosting. Minimize the app to stay online. Quitting stops the host. The Windows app is unsigned.
 
 **Hosting is temporary by default.** The [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) gives your PC a new public address each time sharing starts. Share the new address with returning members and send new members an updated invitation. They can sign in with the same accounts if you keep the same host data. To keep one address, [use your own domain on Windows](launcher/README.md#use-your-own-domain) or set up [always-on hosting](#always-on-hosting).
 
-**If chat disconnects**, Meowcord retries automatically. Choose **Retry now** to reconnect sooner. Chat can continue over HTTP polling if the network blocks WebSockets. If everyone loses access, check the host panel. When it says **Link not responding**, choose **Restart sharing**. A Quick Tunnel gets a new address. A named tunnel keeps its address.
+**If chat disconnects**, Meowcord retries automatically. If the public link stops responding, use the hosting control to stop sharing and start internet sharing again. A Quick Tunnel gets a new address. A named tunnel keeps its address.
 
 ## Upgrade the Windows host
 
-Quit Meowcord from the notification area and back up the entire **data** folder privately. Extract the full 2.1.0 host ZIP to a new folder. Copy **data** beside the new **Meowcord.exe** before launching it. This preserves accounts, chats, uploads and any named tunnel settings. Have everyone refresh the page. New friendships use additional database records, so keep the original backup for any rollback to 2.0.x.
+Quit Meowcord from the notification area and back up the entire **data** folder privately. Extract the full 2.2.0 host ZIP to a new folder. Copy **data** beside the new **Meowcord.exe** before launching it. This preserves accounts, chats, uploads and any named tunnel settings. Have everyone refresh the page. Keep the private backup for rollback. Older versions cannot read the new account invitation and GIF favorite records.
 
 Upgrading from 2.0.0 or 2.0.1 removes sample profiles, scripted posts and unused example communities. Servers with invited friends, custom rooms or real conversations stay in place. Your own messages to a retired sample profile stay private. If all five example communities were unused, copy a fresh invitation from Friends after the upgrade.
 
 ## Send GIFs and links
 
-- Click **GIF** beside the sticker and emoji buttons. Search the built-in collection, tap a heart to save a favorite, or paste a GIF link. The eight original cat reactions work offline on a local host. The GIPHY picks need internet access.
+- Click **GIF** beside the sticker and emoji buttons. Search built-in cats and online anime reactions, tap a heart to save a favorite, or paste a GIF link. The eight original cat reactions work offline on a local host. The GIPHY picks need internet access.
 - Drop a GIF into chat or attach it with **+**. Attachments are limited to 12 MiB each and 2 GiB per user on the host.
 - Paste an HTTPS link for an inline preview. Direct GIFs, images, audio and video can play in chat. Supported GIPHY, Tenor and KLIPY pages use public metadata. YouTube and Vimeo players load when clicked. Some sites block previews or disable playback. Use a direct GIF URL or upload the file in that case.
-- The host retrieves public previews, which can reveal its IP address to linked sites. Players and optional KLIPY search contact providers from your browser. Disable **Show link previews and embedded media** in settings, or put a single URL between angle brackets to skip its preview. Favorites and drafts stay in that browser for the current address.
+- The host retrieves public previews, which can reveal its IP address to linked sites. Players and optional KLIPY search contact providers from your browser. Disable **Show link previews and embedded media** in settings, or put a single URL between angle brackets to skip its preview. New favorites sync through the host. Legacy browser favorites and drafts remain local. Online reaction searches send the search term through the host to [nekos.best](https://docs.nekos.best/getting-started/api-endpoints.html). GIFs from that provider load directly from the provider.
 - Developers can enable optional [KLIPY search and shared GIF lookups](https://docs.klipy.com/gifs-api/gif-items-api) by setting `VITE_KLIPY_KEY` in a private `.env.local` before building. Use only a public client app key intended to appear in a browser bundle. No credentials are included in the downloads.
 
 ## Accounts and privacy
@@ -72,7 +79,7 @@ npm start
 
 On first run, open the private setup link printed to your terminal. The default listener is [127.0.0.1:4178](http://127.0.0.1:4178/). For a custom private data directory, set `MEOWCORD_DATA`. Do not expose the HTTP listener directly to the internet.
 
-See the [Windows launcher guide](launcher/README.md) for building **Meowcord.exe**. For a portable Windows x64 host, add the pinned connector and the matching upstream license files as `runtime/cloudflared.exe`, `runtime/cloudflared-LICENSE.txt` and `runtime/Node-LICENSE.txt`. After building the app and launcher, use `node scripts/pack.mjs` on Windows x64 with Node 24 and zip the resulting `release/Meowcord` folder. Always package from a clean checkout.
+See the [Windows build guide](launcher/README.md) for building **Meowcord.exe**. For a portable Windows x64 host, add the pinned connector and the matching upstream license files as `runtime/cloudflared.exe`, `runtime/cloudflared-LICENSE.txt` and `runtime/Node-LICENSE.txt`. After building both clients, use `node scripts/pack.mjs` on Windows x64 with Node 24 and zip the resulting `release/Meowcord` folder. Always package from a clean checkout.
 
 ## Always-on hosting
 

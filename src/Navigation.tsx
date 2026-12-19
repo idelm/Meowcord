@@ -371,7 +371,8 @@ function Channels() {
 }
 
 export function Navigation({ close }: { close: () => void }) {
-  const { me, users, server, voice, channel, data, show } = useApp()
+  const { me, users, server, voice, channel, data, show,notify } = useApp()
+  const target=server||data.servers.find(s=>s.invite)||data.servers[0]
   const room = data.channels.find((c) => c.id === (voice.channelId ?? voice.connecting))
   useEffect(() => {
     if (channel.id) localStorage[data.meId+'-last-' + channel.serverId] = channel.id
@@ -381,6 +382,14 @@ export function Navigation({ close }: { close: () => void }) {
       <div className="brand">
         <img src="/meowcord.svg" alt="" />
         Meowcord
+        {(target||data.accountInvite)&&<div className="brand-tools">
+          {data.accountInvite&&<button type="button" className="brand-invite" title="Invite to Meowcord without joining a server"
+            onClick={()=>show({kind:'accountInvite'})}><UserRoundPlus size={14}/>Invite</button>}
+          {target&&<button type="button" title={target.name+' · Copy server ID · '+target.id}
+            aria-label={'Copy server ID for '+target.name}
+            onClick={async()=>{try{await navigator.clipboard.writeText(target.id);notify(target.name+' server ID copied')}
+              catch{window.prompt('Copy server ID',target.id)}}}>ID {target.id.slice(0,8)}</button>}
+        </div>}
         <Icon className="close-drawer" label="Close menu" onClick={close}>
           <X size={19} />
         </Icon>

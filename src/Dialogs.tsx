@@ -91,6 +91,7 @@ function SettingsForm() {
       </div>
       <div className="select-avatars">
         {Array.from({ length: 16 }, (_, i) => {
+          if (i === 1) return null
           const src = '/art/' + (i + 1) + '.webp'
           return (
             <button
@@ -272,19 +273,24 @@ function ServerForm({ invite, edit = false }: { invite?: string; edit?: boolean 
   )
 }
 
-function Invite() {
-  const { server, data,run } = useApp()
-  const url = (data.publicUrl || location.origin) + '/#invite=' + server?.invite
+function Invite({account=false}:{account?:boolean}) {
+  const { server:active, data,run } = useApp()
+  const options=data.servers.filter(s=>s.invite)
+  const [target,select]=useState(active?.id||options[0]?.id)
+  const server=options.find(s=>s.id===target)
+  const url = (data.publicUrl || location.origin) + (account?'/#account='+data.accountInvite:'/#invite='+server?.invite)
   const [copied, set] = useState(false)
   const [confirm, setConfirm] = useState(false)
-  useEffect(()=>{set(false)},[url])
+  useEffect(()=>{set(false);setConfirm(false)},[url])
   const ref = useRef<HTMLInputElement>(null)
-  if(!server?.invite)return <p>Only the server owner can create an invitation.</p>
+  if(account?!data.accountInvite:!server?.invite)return <p>Only the owner can create this invitation.</p>
   return (
     <>
-      <p>
-        Invite someone to <strong>{server.name}</strong>. Anyone with this private link can register and join.
-      </p>
+      {!account&&options.length>1&&<label>Server<select value={target} onChange={e=>select(e.target.value)}>
+        {options.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+      </select></label>}
+      {account?<p>Anyone with this private link can create a Meowcord account. They start on Friends and won’t join any servers.</p>:
+        <p>Invite someone to <strong>{server?.name}</strong>. Anyone with this private link can register and join.</p>}
       <input ref={ref} aria-label="Invite link" readOnly onFocus={(e) => e.target.select()} value={url} />
       {!data.publicUrl && (
         <p className="notice">
@@ -309,7 +315,7 @@ function Invite() {
       {data.publicUrl.endsWith('.trycloudflare.com')&&<p className="notice">This address lasts until the host stops sharing. Accounts and messages stay on the host.</p>}
       {confirm?<><p>Replace this invite? Old links will stop working. Existing members keep access.</p>
         <div className="tabs"><button onClick={()=>setConfirm(false)}>Cancel</button>
-        <button onClick={async()=>{if((await run('rotateInvite',{id:server.id})).ok)setConfirm(false)}}>Replace link</button></div></>:
+        <button onClick={async()=>{if((await (account?run('rotateAccountInvite',{}):run('rotateInvite',{id:server?.id}))).ok)setConfirm(false)}}>Replace link</button></div></>:
         <button className="warn" onClick={()=>setConfirm(true)}>Reset invite link</button>}
     </>
   )
@@ -617,6 +623,10 @@ export function Dialogs({ toast }: { toast: string }) {
       )
       break
     }
+    case 'accountInvite':
+      title = 'Invite to Meowcord'
+      body = <Invite account/>
+      break
     case 'invite':
       title = 'Invite people'
       body = <Invite />

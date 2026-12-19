@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BarChart3, Bold, CirclePlus, Code2, EyeOff, File as FileIcon, Hash, Italic, Send, Smile, Sticker, Strikethrough, Underline, X } from 'lucide-react'
 import { Icon, Avatar } from './Navigation'
-import { glyphsFor } from './Glyphs'
+export { EmojiGrid } from './EmojiGrid'
+import { EmojiGrid } from './EmojiGrid'
 import { socket, upload, useApp, type Message } from './model'
 import { GifPicker } from './gifs'
 import { PollEditor } from './messaging/Polls'
@@ -9,38 +10,6 @@ import { channelTag, formats, formatRange, userTag } from './messaging/text'
 import { ServerEmojiPicker } from './custom'
 
 const tools = [Bold, Italic, Underline, Strikethrough, Code2, EyeOff]
-
-const emojis = [
-  '😺 😻 😸 😹 😼 😽 🙀 😿 😾 🐱 🐈 🐈‍⬛ 🐾 🐕 🐸 🐰',
-  '🩷 ❤️ 🧡 💛 💚 🩵 💜 🤍 🖤 💖 💕 💗 💔 🔥 🌸 ✨',
-  '😂 😭 🥹 🤣 😍 🥰 😌 🙃 😁 😊 😎 😅 🤔 😴 🫠 🤩',
-  '👀 🫶 👏 🙌 👍 👎 🤝 ✌️ 😳 😈 💀 🥳 😇 😮 😔 😤',
-  '☀️ 🌙 ☁️ 🌈 ⭐ 🍃 ☕ 🍵 🍓 🥐 🍙 🎂 🍕 🎮 🎧 🎨',
-  '💯 🎉 ✅ ❌ 💬 🚀 🌟 💫 👋 🙏 😏 😋 🥺 😘 🤭 😵‍💫',
-]
-  .join(' ')
-  .split(' ')
-export function EmojiGrid({ pick, stickers = false }: { pick: (val: string) => void; stickers?: boolean }) {
-  if (stickers)
-    return (
-      <div className="sticker-grid">
-        {Array.from({ length: 16 }, (_, i) => (
-          <button key={i} title={'Meow ' + (i + 1)} onClick={() => pick(':meow' + (i + 1) + ':')}>
-            <img src={'/art/' + (i + 1) + '.webp'} alt={'Meow ' + (i + 1)} />
-          </button>
-        ))}
-      </div>
-    )
-  return (
-    <div className="emoji-grid">
-      {emojis.map((e) => (
-        <button key={e} onClick={() => pick(e)}>
-          {glyphsFor(e)}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 function Typing({ id }: { id: string }) {
   const { users } = useApp()
@@ -242,7 +211,7 @@ export function Composer({
         />
       ) : picker ? (
         <section className="floating emoji-popup">
-          {picker !== 'Stickers' && <ServerEmojiPicker pick={insert}/>}
+          <ServerEmojiPicker pick={insert} stickers={picker === 'Stickers'}/>
           <h3>{picker}</h3>
           <EmojiGrid stickers={picker === 'Stickers'} pick={insert} />
         </section>

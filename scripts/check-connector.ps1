@@ -1,10 +1,9 @@
 param([string]$HostFolder = (Split-Path -Parent $PSScriptRoot))
 $ErrorActionPreference = 'Stop'
-# Exercise the actual compiled comparison without starting any processes.
+# Run the pinned comparison in the self-contained executable. No tunnel is started.
 $exe = [IO.Path]::GetFullPath([IO.Path]::Combine($HostFolder, 'Meowcord.exe'))
 $connector = [IO.Path]::GetFullPath([IO.Path]::Combine($HostFolder, 'runtime/cloudflared.exe'))
-$assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
-$method = $assembly.GetType('QuickTunnel').GetMethod('VerifyConnector', [Reflection.BindingFlags]'Static,NonPublic')
-if (-not $method.Invoke($null, @($connector))) { throw 'Packaged connector did not match its pinned SHA-256.' }
-if ($method.Invoke($null, @($exe))) { throw 'A different executable was accepted as the connector.' }
+if (-not (Test-Path -LiteralPath $connector)) { throw 'Connector is missing.' }
+$check = Start-Process -FilePath $exe -ArgumentList '--check-connector' -WindowStyle Hidden -Wait -PassThru
+if ($check.ExitCode -ne 0) { throw 'Connector check failed.' }
 Write-Output 'Pinned connector accepted and unrelated file rejected.'

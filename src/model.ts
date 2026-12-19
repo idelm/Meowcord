@@ -67,6 +67,8 @@ export type VoiceMember = {
   socketId: string
 }
 export type Snapshot = {
+  accountInvite?: string
+  gifFavorites?: import('./gifs/collection').Choice[]
   meId: string
   publicUrl: string
   iceServers: RTCIceServer[]
@@ -78,6 +80,7 @@ export type Snapshot = {
   voice: VoiceMember[]
 }
 export type Overlay =
+  | { kind:'accountInvite' }
   | { kind:'threads' }
   | { kind:'threadForm'; sourceId?:string }
   | { kind: 'friends'|'newGroup'|'groupSettings'|'permissions' }

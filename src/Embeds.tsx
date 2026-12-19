@@ -3,6 +3,8 @@ import {ExternalLink,Link2,Play,X} from 'lucide-react'
 import {useApp} from './model'
 import {hasKlipy,klipyMedia,resolveKlipy} from './gifs/klipy'
 import './embeds.css'
+import { Favorite } from './gifs/Favorite'
+import { isReaction } from './gifs/collection'
 
 type Media = {
   kind:'link'|'image'|'video'|'audio'
@@ -42,7 +44,11 @@ function Card({url,onLoad}:{url:URL;onLoad:()=>void}){
     async function get(){
       let result:Media|undefined
       try {
-        if(hasKlipy&&klipyMedia(external)){
+        if(isReaction(external)){
+          const reaction=url.pathname.split('/')[3]
+          result={kind:'image',url:external,media:external,site:'nekos.best',loop:true,
+            title:reaction[0].toUpperCase()+reaction.slice(1)+' · Anime GIF via nekos.best'}
+        }else if(hasKlipy&&klipyMedia(external)){
           result={kind:'image',url:external,media:external,site:'KLIPY'}
         }else if(klipy&&hasKlipy){
           const gif=await resolveKlipy(external,signal)
@@ -92,6 +98,7 @@ function Card({url,onLoad}:{url:URL;onLoad:()=>void}){
               <span><Play size={22} fill="currentColor"/></span>
             </button>):thumbnail&&<a href={external} target="_blank" rel="noopener noreferrer"><img src={thumbnail} alt="" onLoad={onLoad} onError={()=>noThumb(true)}/></a>}
         </section>}
+      {direct&&(info?.loop||/\.gif$/i.test(url.pathname)||klipy||klipyMedia(external))&&<Favorite url={external} title={title}/>}
       <button className="close-embed" title="Hide preview" aria-label="Hide preview" onClick={()=>hide(true)}><X size={15}/></button>
     </>}
   </div>

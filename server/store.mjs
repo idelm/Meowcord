@@ -8,11 +8,15 @@ export class Store {
   // Private account records stay out of user profiles and socket snapshots.
   accounts = new Map()
   sessions = new Map()
+  // Separate from profiles, credentials and server invites. A password
+  // change, recovery, or server deletion must not rewrite the host's link.
+  accountInvites = new Map()
   relationships = new Map()
   servers = new Map()
   channels = new Map()
   messages = new Map()
   uploads = new Map()
+  gifFavorites = new Map()
 
   constructor(filename, seed) {
     this.db = new DatabaseSync(filename)
@@ -42,6 +46,9 @@ export class Store {
       throw new Error('Use a fresh v2 database for accounts. Keep the original guest database separate.')
     }
     retireExamples(this)
+    for (const user of this.users.values()) {
+      if (user.avatar === '/art/2.webp') this.save(['users', { ...user, avatar: '/art/3.webp' }])
+    }
     if (this.users.size === 0) {
       const initial = seed('me')
       this.save(...['users', 'servers', 'channels', 'messages'].flatMap(collection =>

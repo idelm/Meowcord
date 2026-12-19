@@ -5,13 +5,15 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
-using System.Web.Script.Serialization;
-using System.Collections.Generic;
+#nullable disable
+#pragma warning disable SYSLIB0014
+using HostApp = Meowcord.Native.HostPaths;
+using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 
 internal sealed class QuickTunnel : IDisposable
 {
-    private static readonly string Executable = Path.Combine(Meowcord.Folder, "runtime", "cloudflared.exe");
+    private static readonly string Executable = Path.Combine(HostApp.Folder, "runtime", "cloudflared.exe");
     private const string ConnectorHash = "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264";
     internal static bool Installed { get { return File.Exists(Executable); } }
     // Settings are deliberately scoped to this data folder. A named tunnel
@@ -22,7 +24,7 @@ internal sealed class QuickTunnel : IDisposable
         {
             string data = Environment.GetEnvironmentVariable("MEOWCORD_DATA");
             if (String.IsNullOrWhiteSpace(data)) data = "data";
-            return Path.GetFullPath(Path.Combine(Meowcord.Folder, data, "tunnel"));
+            return Path.GetFullPath(Path.Combine(HostApp.Folder, data, "tunnel"));
         }
     }
     internal static string NamedOrigin
@@ -32,7 +34,7 @@ internal sealed class QuickTunnel : IDisposable
             string file = Path.Combine(NamedFolder, "hostname.txt");
             if (!File.Exists(file)) return "";
             string name = File.ReadAllText(file).Trim().ToLowerInvariant(), origin;
-            if (Meowcord.Validate("https://" + name, out origin) == null || origin != "https://" + name || name.Contains(":"))
+            if (HostApp.Validate("https://" + name, out origin) == null || origin != "https://" + name || name.Contains(":"))
                 throw new Exception("Check hostname.txt in the tunnel folder. Use only the domain name.");
             return origin;
         }
@@ -45,8 +47,8 @@ internal sealed class QuickTunnel : IDisposable
         Guid id;
         try
         {
-            var details = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(cred));
-            if (!Guid.TryParse(details["TunnelID"] as string, out id)) throw new InvalidDataException();
+            using var document = JsonDocument.Parse(File.ReadAllText(cred));
+            if (!Guid.TryParse(document.RootElement.GetProperty("TunnelID").GetString(), out id)) throw new InvalidDataException();
         }
         catch { throw new Exception("Check credentials.json for the named tunnel in your data folder."); }
         // Generate the only permitted route. Reject all other hostnames.

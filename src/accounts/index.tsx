@@ -131,13 +131,15 @@ export function AccountGate({children}: {children: (account:Account) => ReactNod
     // it in memory only, outside the request URL and browser history.
     const hash = new URLSearchParams(location.hash.slice(1))
     const query = new URLSearchParams(location.search)
-    const invite = query.get('invite') || hash.get('invite') || ''
+    const account = hash.get('account')
+    const serverInvite = account ? '' : query.get('invite') || hash.get('invite') || ''
+    const invite = account ? location.origin+'/#account='+encodeURIComponent(account) : serverInvite
     const setupKey = hash.get('setup') || ''
     if(invite || setupKey)setEntry({invite,setupKey})
     // Retain the invitation through a refresh without sending it to the
     // reverse proxy in a GET query. The app consumes it after sign-in.
-    if(hash.has('setup') || hash.has('invite') || query.has('invite')){
-      history.replaceState({},'',location.pathname+(invite?'#invite='+encodeURIComponent(invite):''))
+    if(hash.has('account') || hash.has('setup') || hash.has('invite') || query.has('invite')){
+      history.replaceState({},'',location.pathname+(serverInvite?'#invite='+encodeURIComponent(serverInvite):''))
     }
     if('BroadcastChannel' in window){
       events.current = new BroadcastChannel('meowcord-sessions')
