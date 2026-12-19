@@ -1,0 +1,115 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Meowcord.Native.App"
+             RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#FFA4C7"/>
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <!-- Leave backgrounds and foregrounds set by call and navigation controls intact. -->
+    <Style Selector="Button">
+      <Setter Property="FocusAdorner" Value="{x:Null}"/>
+      <Setter Property="Background" Value="#383844"/>
+      <Setter Property="Foreground" Value="#F2F1FA"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="Padding" Value="12,8"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+            <Border Name="Overlay" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Foreground="{TemplateBinding Foreground}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+            </Border>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button:pointerover /template/ Border#Overlay">
+      <Setter Property="Background" Value="#15FFFFFF"/>
+    </Style>
+    <Style Selector="Button:focus-visible /template/ Border#Overlay">
+      <Setter Property="Background" Value="#25FFA4C7"/>
+    </Style>
+    <Style Selector="Button:pressed /template/ Border#Overlay">
+      <Setter Property="Background" Value="#33000000"/>
+    </Style>
+    <Style Selector="Button:disabled">
+      <Setter Property="Opacity" Value="0.5"/>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="#191920"/>
+      <Setter Property="Foreground" Value="#FAF9FF"/>
+      <Setter Property="CaretBrush" Value="#FFA4C7"/>
+      <Setter Property="SelectionBrush" Value="#D25F94"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="BorderBrush" Value="#3F3F4E"/>
+    </Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="#FFA4C7"/>
+      <Setter Property="Background" Value="#191920"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TextBox:disabled /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#191920"/>
+      <Setter Property="BorderBrush" Value="#3F3F4E"/>
+    </Style>
+    <Style Selector="TextBox:focus /template/ TextBlock#PART_Watermark, TextBox:not(:focus) /template/ TextBlock#PART_Watermark">
+      <Setter Property="Foreground" Value="#ADA9BC"/>
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="TextBox#Draft:focus /template/ Border#PART_BorderElement, TextBox#Draft:not(:focus) /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="Slider">
+      <Setter Property="MinHeight" Value="40"/>
+      <Setter Property="Height" Value="40"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="Foreground" Value="#DAD9E5"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="CheckBox.VoiceToggle">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <DockPanel Background="Transparent">
+            <Border Name="Pill" Background="#535263" Width="34" Height="19" CornerRadius="10" Margin="0,0,10,0">
+              <Ellipse Name="Dot" HorizontalAlignment="Left" Fill="#F8F6FF" Height="13" Width="13" Margin="3,0"/>
+            </Border>
+            <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+          </DockPanel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox.VoiceToggle:checked /template/ Border#Pill">
+      <Setter Property="Background" Value="#FFA4C7"/>
+    </Style>
+    <Style Selector="CheckBox.VoiceToggle:checked /template/ Ellipse#Dot">
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+      <Setter Property="Fill" Value="#22222E"/>
+    </Style>
+  </Application.Styles>
+</Application>

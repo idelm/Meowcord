@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Meowcord.Native</RootNamespace>
+    <AssemblyName>Meowcord</AssemblyName>
+    <Version>2.3.1</Version>
+    <Nullable>enable</Nullable>
+    <DebugType>none</DebugType>
+    <DefineConstants>$(DefineConstants);LINUX_CLIENT</DefineConstants>
+    <DefineConstants Condition="'$(LinuxSmoke)' == 'true'">$(DefineConstants);LINUX_SMOKE</DefineConstants>
+    <AvaloniaVersion>11.3.12</AvaloniaVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../native/MeowClient.cs;../launcher/DesktopHost.cs;../launcher/QuickTunnel.cs" />
+    <Compile Include="../native/Calls/AudioMixer.cs;../native/Calls/AudioProcessing.cs;../native/Calls/CallPeer.cs;../native/Calls/CodecVideo.cs" />
+    <EmbeddedResource Include="../launcher/Meowcord.ico;../src/emoji.json;../public/art/banner.webp;NOTICES.txt" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../src/gifs/loops/*.gif" LogicalName="loops/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Media/capture.py" LogicalName="Meowcord.Capture" />
+    <EmbeddedResource Include="Messaging/playback.py" LogicalName="Meowcord.playback.py" />
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="SIPSorcery" Version="10.0.23" />
+    <PackageReference Include="SIPSorcery.VP8" Version="10.0.23" />
+    <PackageReference Include="NAudio.Core" Version="2.2.1" />
+  </ItemGroup>
+</Project>

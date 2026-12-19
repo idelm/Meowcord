@@ -22,6 +22,10 @@ release/
 **/route.yml
 native/bin/
 native/obj/
+linux/bin/
+linux/obj/
+linux/**/__pycache__/
+linux/.avalonia-build-tasks/
 *.pdb
 *.csproj.user
 .vs/

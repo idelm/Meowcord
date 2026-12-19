@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Meowcord
+Comment=Chat and call with friends on your Meowcord host
+Exec=Meowcord
+Icon=meowcord
+Terminal=false
+Categories=Network;Chat;InstantMessaging;
+StartupWMClass=Meowcord

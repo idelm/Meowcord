@@ -41,7 +41,8 @@ public sealed class MeowClient : IDisposable
     private bool _disposed;
 
     public MeowClient(Uri origin) : this(origin, Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meowcord", "Native", "Sessions")) { }
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+        "Meowcord", "Native", "Sessions")) { }
 
     internal MeowClient(Uri origin, string sessionDirectory)
     {
@@ -68,8 +69,8 @@ public sealed class MeowClient : IDisposable
         _wsInvoker = new HttpMessageInvoker(handler());
     }
 
-    // Opt in explicitly. Store only a current-user DPAPI ciphertext, bound to
-    // this exact scheme, host and port. Never persist a password or recovery key.
+    // Opt in explicitly. Bind each session to this scheme, host and port.
+    // Use DPAPI on Windows or the desktop keyring on Linux. Never save passwords.
     private string CookieName => Origin.Scheme == "https" ? "__Host-meowcord" : "meowcord-local";
     private byte[] Entropy => SHA256.HashData(Utf8.GetBytes("Meowcord.Native|" + _authority));
     private string SessionPath => Path.Combine(_sessionDirectory, Convert.ToHexString(Entropy) + ".bin");
@@ -82,9 +83,13 @@ public sealed class MeowClient : IDisposable
         {
             var path = SessionPath;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+#if LINUX_CLIENT
+            LinuxKeyring.Save(path, cookie.Value);
+#else
             var plain = Utf8.GetBytes(cookie.Value);
             try { File.WriteAllBytes(path, ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser)); }
             finally { CryptographicOperations.ZeroMemory(plain); }
+#endif
             return _remember = true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
@@ -98,7 +103,11 @@ public sealed class MeowClient : IDisposable
         {
             var file = new FileInfo(SessionPath);
             if (!file.Exists || file.Length is < 1 or > 16384) return false;
+#if LINUX_CLIENT
+            var plain = LinuxKeyring.Read(file.FullName);
+#else
             var plain = ProtectedData.Unprotect(File.ReadAllBytes(file.FullName), Entropy, DataProtectionScope.CurrentUser);
+#endif
             try
             {
                 string value = Utf8.GetString(plain);
@@ -122,7 +131,13 @@ public sealed class MeowClient : IDisposable
     public void Forget()
     {
         _remember = false;
-        try { File.Delete(SessionPath); }
+        try {
+#if LINUX_CLIENT
+            LinuxKeyring.Clear(SessionPath);
+#else
+            File.Delete(SessionPath);
+#endif
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { /* An expired or revoked session no longer permits access on the server. */ }
     }

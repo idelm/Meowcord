@@ -13,8 +13,13 @@ using Microsoft.Win32.SafeHandles;
 
 internal sealed class QuickTunnel : IDisposable
 {
+#if LINUX_CLIENT
+    private static readonly string Executable = Path.Combine(HostApp.Folder, "runtime", "cloudflared");
+    private const string ConnectorHash = "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2";
+#else
     private static readonly string Executable = Path.Combine(HostApp.Folder, "runtime", "cloudflared.exe");
     private const string ConnectorHash = "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264";
+#endif
     internal static bool Installed { get { return File.Exists(Executable); } }
     // Settings are deliberately scoped to this data folder. A named tunnel
     // uses only its own connector credential, never an account certificate.
@@ -62,7 +67,9 @@ internal sealed class QuickTunnel : IDisposable
     }
     private readonly object sync = new object();
     private Process process;
+#if !LINUX_CLIENT
     private SafeFileHandle job;
+#endif
     private volatile bool connected;
     private string origin = "";
     internal bool Stopped { get { return process == null || process.HasExited; } }
@@ -113,10 +120,23 @@ internal sealed class QuickTunnel : IDisposable
             var value = Environment.GetEnvironmentVariable(key);
             if (!String.IsNullOrEmpty(value)) info.EnvironmentVariables[key] = value;
         }
-        string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify),
             "Meowcord", "QuickTunnel");
         foreach (var key in new[] { "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA" })
             info.EnvironmentVariables[key] = profile;
+#if LINUX_CLIENT
+        // Ask the kernel to stop the connector even if the GUI crashes.
+        info.FileName = "/usr/bin/setpriv";
+        info.Arguments = "";
+        info.ArgumentList.Add("--pdeathsig");
+        info.ArgumentList.Add("KILL");
+        info.ArgumentList.Add("--");
+        info.ArgumentList.Add(Executable);
+        foreach (var argument in args.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            info.ArgumentList.Add(argument);
+        process = Process.Start(info);
+#else
         job = KillOnCloseJob();
         process = Process.Start(info);
         if (!AssignProcessToJobObject(job, process.Handle))
@@ -124,6 +144,7 @@ internal sealed class QuickTunnel : IDisposable
             process.Kill();
             throw new Exception("Windows could not supervise the sharing process. No tunnel was kept open.");
         }
+#endif
         process.OutputDataReceived += ReadLine;
         process.ErrorDataReceived += ReadLine;
         process.BeginOutputReadLine();
@@ -141,9 +162,11 @@ internal sealed class QuickTunnel : IDisposable
 
     public void Dispose()
     {
+#if !LINUX_CLIENT
         // Closing the last job handle also kills the connector if this
         // launcher crashes or Windows ends the app without a normal quit.
         if (job != null) { job.Dispose(); job = null; }
+#endif
         if (process == null) return;
         try
         {
@@ -154,6 +177,7 @@ internal sealed class QuickTunnel : IDisposable
         finally { process.Dispose(); process = null; }
     }
 
+#if !LINUX_CLIENT
     [StructLayout(LayoutKind.Sequential)]
     private struct JobLimits
     {
@@ -185,4 +209,5 @@ internal sealed class QuickTunnel : IDisposable
         handle.Dispose();
         throw new Exception("Could not set up process supervision. No sharing process was started.");
     }
+#endif
 }

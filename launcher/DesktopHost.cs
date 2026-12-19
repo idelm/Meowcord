@@ -42,12 +42,21 @@ internal sealed class DesktopHost : IDisposable
         var key = new byte[32];
         using (var random = RandomNumberGenerator.Create()) random.GetBytes(key);
         setupKey = Convert.ToBase64String(key).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+#if LINUX_CLIENT
+        var dataFolder = Environment.GetEnvironmentVariable("MEOWCORD_DATA");
+        if (String.IsNullOrWhiteSpace(dataFolder)) dataFolder = "data";
+        if (OperatingSystem.IsLinux()) Directory.CreateDirectory(Path.Combine(HostApp.Folder, dataFolder), UnixFileMode.UserRead |
+            UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        string node = Path.Combine(HostApp.Folder, "runtime", "node");
+        if (!File.Exists(node)) node = "node";
+#else
         string node = Path.Combine(HostApp.Folder, "runtime", "node.exe");
         if (!File.Exists(node))
         {
             node = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe");
             if (!File.Exists(node)) node = "node.exe";
         }
+#endif
         var info = new ProcessStartInfo(node, "launcher/run.mjs") {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = HostApp.Folder,
             RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true

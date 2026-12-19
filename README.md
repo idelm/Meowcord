@@ -1,8 +1,10 @@
 # Meowcord
 
-A self-hosted group chat with voice and video calls, screen sharing, GIFs and a soft spot for cats. One person runs the host. Friends can join from a browser or use the native Windows app.
+A self-hosted group chat with voice and video calls, screen sharing, GIFs and a soft spot for cats. One person runs the host. Friends can join from a browser or use a native Windows or Linux app.
 
 [Download the Windows app](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord.exe) · [Download the Windows x64 host](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord-Host-Windows-x64.zip) · [All releases](https://github.com/idelm/Meowcord/releases)
+
+[Linux .deb](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-amd64.deb) · [Linux AppImage](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-x86_64.AppImage) · [Linux x64 host](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-Host-Linux-x64.tar.gz) · [Linux setup](linux/README.md)
 
 ![Friends channel and GIF picker on a test host](docs/preview.png)
 
@@ -13,6 +15,8 @@ The native app now supports camera video and screen sharing together. In **Setti
 Right-click a participant in a voice room to change their volume or mute them just for you. Right-click yourself to mute or deafen. In server calls, authorized moderators can also mute or deafen members for the current call. Lifting a restriction leaves the microphone muted until its owner unmutes. Green avatar rings show who is talking on Windows and in the browser.
 
 ## Getting started
+
+- **Native Linux client.** On Ubuntu or Debian x86-64, install the .deb and open Meowcord from the app menu. The AppImage and portable Linux host require [system media packages](linux/README.md). Both native clients use the same account, servers and voice rooms. The Linux interface uses Avalonia, with X11 or XWayland for the window and a desktop picker for Wayland screen sharing.
 
 - **Native Windows client.** Meowcord.exe is a self-contained WPF app for 64-bit Windows 10 version 2004 or later and Windows 11. It uses the same accounts, chats, uploads and calls as the browser client. Press **Esc** to go back or dismiss a menu. Use the browser for the live bandwidth display, advanced searches and appearance preferences.
 - **Account invitations.** The host owner can use **Invite** beside the Meowcord name to let someone register without joining a server. Send the link privately. They land on Friends and can add friends by username. A server’s own invitation still joins that server. Click the short server ID to copy the full identifier. It grants no access.
