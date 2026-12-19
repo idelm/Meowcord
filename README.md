@@ -4,7 +4,7 @@ A self-hosted group chat with voice and video calls, screen sharing, GIFs and a 
 
 [Download the Windows app](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord.exe) · [Download the Windows x64 host](https://github.com/idelm/Meowcord/releases/latest/download/Meowcord-Host-Windows-x64.zip) · [All releases](https://github.com/idelm/Meowcord/releases)
 
-[Linux .deb](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-amd64.deb) · [Linux AppImage](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-x86_64.AppImage) · [Linux x64 host](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-Host-Linux-x64.tar.gz) · [Linux setup](linux/README.md)
+[Linux .deb](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-amd64.deb) · [Linux Flatpak](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-x86_64.flatpak) · [Linux AppImage](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-x86_64.AppImage) · [Linux x64 host](https://github.com/idelm/Meowcord/releases/download/v2.3.1-linux/Meowcord-Host-Linux-x64.tar.gz) · [Linux setup](linux/README.md)
 
 ![Friends channel and GIF picker on a test host](docs/preview.png)
 
@@ -12,7 +12,7 @@ A self-hosted group chat with voice and video calls, screen sharing, GIFs and a 
 
 The native app now supports camera video and screen sharing together. In **Settings → Voice & video**, choose your microphone, speakers and camera. Start a local mic test and adjust gain while speaking normally. Gain starts at 200% with automatic boost and noise suppression enabled. The filter reduces low rumble and background sound between words. If it cuts off quiet words, try turning suppression off.
 
-Right-click a participant in a voice room to change their volume or mute them just for you. Right-click yourself to mute or deafen. In server calls, authorized moderators can also mute or deafen members for the current call. Lifting a restriction leaves the microphone muted until its owner unmutes. Green avatar rings show who is talking on Windows and in the browser.
+Right-click a participant in a voice room to change their volume or mute them just for you. Right-click yourself to mute or deafen. In server calls, authorized moderators can also mute or deafen members for the current call. Lifting a restriction leaves the microphone muted until its owner unmutes. Green avatar rings show who is talking on Windows, Linux and in the browser.
 
 ## Getting started
 

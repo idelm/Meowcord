@@ -7,6 +7,7 @@ This is a native Avalonia desktop app for **x86-64 Linux**. It connects to the s
 ## Join a host
 
 - **Ubuntu 24.04 and Debian 12** — Download **Meowcord-amd64.deb**, run `sudo apt install ./Meowcord-amd64.deb` from its folder, then open Meowcord from the app menu. This installs the Linux media dependencies too.
+- **Flatpak** — Download **Meowcord-x86_64.flatpak** and follow the [Flatpak instructions](Packaging/Flatpak/README.md). The sandbox uses the system camera and desktop permission dialogs. For individual camera selection use the .deb or AppImage.
 - **AppImage** — Install the system packages below. Run `chmod +x Meowcord-x86_64.AppImage` followed by `./Meowcord-x86_64.AppImage`. If FUSE is unavailable, use `./Meowcord-x86_64.AppImage --appimage-extract-and-run`.
 - Paste a private invitation for a new account or the host's HTTPS address to sign in. **Keep me signed in** needs a running desktop Secret Service. The app stores the session in your keyring and never saves your password.
 
