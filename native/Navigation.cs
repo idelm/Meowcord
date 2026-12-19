@@ -61,7 +61,7 @@ public partial class Shell
                     break;
                 case "voiceUpdates":
                     ctx.State["voice"]=payload["voice"]?.DeepClone();
-                    if(!initial)Navigation();
+                    if(!initial)UpdateVoiceLists();
                     break;
                 case "typing": OnTyping(payload);break;
             }
@@ -72,6 +72,7 @@ public partial class Shell
     private void ClearChat(){
         room=server=lastServer=invite=setup=accountInvite="";
         unread.Clear();drafts.Clear();known.Clear();
+        voiceLists.Clear();
         foreach(var panel in new Panel[]{Rail,HostTools,Members,Rooms,AccountBar,SideTop,Messages,Header,FilterBar,Pending})
             panel.Children.Clear();
         ClearComposer();rows.Clear();Draft.Text="";filter="";pinned=false;messageEnd=beforeEdit="";
@@ -119,6 +120,7 @@ public partial class Shell
         return b;
     }
     private void Navigation(){
+        voiceLists.Clear();
         foreach(var p in new Panel[]{Rail,HostTools,SideTop,Rooms,AccountBar,Members})p.Children.Clear();
         var idServer=ctx.Server??ById("servers",lastServer)??ctx.State.Rows("servers").FirstOrDefault();
         var identities=Add(HostTools,new StackPanel{VerticalAlignment=VerticalAlignment.Center});
@@ -201,9 +203,7 @@ public partial class Shell
                             e.Handled=true;EditMenu(r);
                         };
                     }
-                    foreach(var v in ctx.State.Rows("voice").Where(x=>x.S("channelId")==c.S()))
-                        if(ctx.Users.TryGetValue(v.S("userId"),out var member))
-                            Add(Rooms,Label(member.S("name")+(v.Flag("muted")?"  · muted":""),13,v.Flag("speaking")?Paint("#67DEAB"):Muted),new(37,1,0,4));
+                    if(voice)voiceLists[c.S()]=Add(Rooms,new StackPanel());
                 }
                 foreach(var ch in group){
                     Row(ch);
@@ -211,6 +211,7 @@ public partial class Shell
                 }
             }
         }
+        UpdateVoiceLists();
         if(calls!=null)DockPanel.SetDock(Add(AccountBar,calls.Controls),Dock.Top);
         DockPanel.SetDock(Add(AccountBar,Tool("\uE713","Settings",async()=>{
             var current=ctx;
