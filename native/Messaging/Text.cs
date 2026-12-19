@@ -79,11 +79,13 @@ public static partial class MessageView
             !Regex.IsMatch(uri.Fragment, @"^#(?:message|invite)=",RegexOptions.IgnoreCase))
             links.Add(new Uri(uri.GetLeftPart(UriPartial.Query)));
         var link = Link(raw,uri.AbsoluteUri,() => Open(ctx,uri));
-        var copy = new MenuItem { Header = "Copy link" };
-        copy.Click += (_,_) => Copy(ctx,raw);
-        link.ContextMenu = uri.AbsolutePath.EndsWith(".gif",StringComparison.OrdinalIgnoreCase) && uri.Scheme == "https"
-            ? Favorites(ctx,uri.AbsoluteUri,uri.Host + " GIF") : new ContextMenu();
-        link.ContextMenu.Items.Add(copy);
+        OnMenu(link,anchor =>
+        {
+            (string Label, Action? Action) copy = ("Copy link", () => Copy(ctx,raw));
+            if (uri.AbsolutePath.EndsWith(".gif",StringComparison.OrdinalIgnoreCase) && uri.Scheme == "https")
+                ctx.Shell.Menu(anchor,FavoriteAction(ctx,uri.AbsoluteUri,uri.Host + " GIF"),copy);
+            else ctx.Shell.Menu(anchor,copy);
+        });
         return link;
     }
 

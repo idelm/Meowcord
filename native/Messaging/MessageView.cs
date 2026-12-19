@@ -59,6 +59,23 @@ public static partial class MessageView
         target.MouseLeftButtonUp += (_, e) => { e.Handled = true; action(); };
     }
 
+    // Handle the innermost target first so a GIF or hyperlink never opens
+    // the enclosing message's menu as well.
+    private static void OnMenu(IInputElement target, Action<FrameworkElement?> open)
+    {
+        target.MouseRightButtonUp += (_,e) =>
+        {
+            e.Handled = true;
+            open(null);
+        };
+        target.KeyDown += (_,e) =>
+        {
+            if (e.Key != Key.Apps && !(e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)) return;
+            e.Handled = true;
+            open(e.OriginalSource as FrameworkElement ?? target as FrameworkElement);
+        };
+    }
+
     private static async Task<JsonObject?> Send(NativeContext ctx, string command, object payload)
     {
         try { return await ctx.Client.SendAsync(command, payload); }
@@ -202,42 +219,28 @@ public static partial class MessageView
             button.Click += (_,_) => action(button);
             tools.Children.Add(button);
         }
-        var menu = new ContextMenu();
-        row.ContextMenu = menu;
-        void More(Button button)
+        void More(FrameworkElement? anchor)
         {
-            menu.PlacementTarget = button;
-            menu.Placement = PlacementMode.Bottom;
-            menu.IsOpen = true;
-        }
-        menu.Closed += (_,_) => { menu.ClearValue(ContextMenu.PlacementTargetProperty); menu.ClearValue(ContextMenu.PlacementProperty); };
-        menu.Opened += (_,_) =>
-        {
-            menu.Items.Clear();
-            void Item(string label, Action action)
-            {
-                var item = new MenuItem { Header = label };
-                item.Click += (_,_) => action();
-                menu.Items.Add(item);
-            }
+            var items = new List<(string Label, Action? Action)>();
             if (canPost)
             {
-                Item("Add reaction", () => ShowReactions(ctx,id,row));
-                Item("Reply", () => ctx.Reply(id));
-                if (canThread) Item("Create thread", () => NewThread(ctx,row,S(message,"channelId"),id));
-                Item(pinned ? "Unpin message" : "Pin message", () => _ = Send(ctx,"pin",new { id }));
-                if (own && message["poll"] == null) Item("Edit message", () => ctx.Edit(id));
-                menu.Items.Add(new Separator());
+                items.Add(("Add reaction", () => ShowReactions(ctx,id,anchor ?? row)));
+                items.Add(("Reply", () => ctx.Reply(id)));
+                if (canThread) items.Add(("Create thread", () => NewThread(ctx,S(message,"channelId"),id)));
+                items.Add((pinned ? "Unpin message" : "Pin message", () => _ = Send(ctx,"pin",new { id })));
+                if (own && message["poll"] == null) items.Add(("Edit message", () => ctx.Edit(id)));
+                items.Add(("",null));
             }
-            if (text.Length > 0) Item("Copy text", () => Copy(ctx,text));
-            Item("Copy message link", () => Copy(ctx,Home(ctx) + "/#message=" + Uri.EscapeDataString(id)));
-            if (canDelete) Item("Delete message…", () =>
+            if (text.Length > 0) items.Add(("Copy text", () => Copy(ctx,text)));
+            items.Add(("Copy message link", () => Copy(ctx,Home(ctx) + "/#message=" + Uri.EscapeDataString(id))));
+            if (canDelete) items.Add(("Delete message…", async () =>
             {
-                if (MessageBox.Show("Delete this message permanently?", "Delete message", MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
-                    _ = Send(ctx,"delete",new { id });
-            });
-        };
+                if (await ctx.Shell.ConfirmAsync("Delete this message permanently?", "Delete message", "Delete"))
+                    await Send(ctx,"delete",new { id });
+            }));
+            ctx.Shell.Menu(anchor,items.ToArray());
+        }
+        OnMenu(row, More);
         if (canPost)
         {
             Tool("☺","Add reaction", button => ShowReactions(ctx,id,button));
@@ -292,57 +295,92 @@ public static partial class MessageView
 
     private static void ShowReactions(NativeContext ctx, string id, FrameworkElement anchor)
     {
-        var panel = new WrapPanel { Width = 280 };
-        var popup = new Popup { PlacementTarget = anchor, Placement = anchor is Button ? PlacementMode.Bottom : PlacementMode.MousePoint,
-            StaysOpen = false, AllowsTransparency = true, Child = new Border { Padding = new Thickness(8),
-                CornerRadius = new CornerRadius(10), Background = PanelInk, Child = panel } };
+        var panel = new UniformGrid { Columns = 10 };
+        var content = new StackPanel { Margin = new Thickness(9), Children = { panel } };
+        var palette = ctx.Shell.OpenSheet("",content,420,anchor:anchor,dim:false);
+        void Pick(string emoji) => _ = Send(ctx,"react",new { id, emoji });
         const string choices = "😺 😻 😸 😹 😼 😽 🙀 😿 😾 🐾 ❤️ 💕 💜 💙 💚 💔 🌸 ✨ 🔥 ⭐ 😂 😭 🤣 🥰 🤔 🤩 😳 🥺 😴 🥳 👍 👎 🫶 👀 💀 🙏 👋 👏 🙌 🤝 ✅ ❌ 🎮 🎉 💯 🚀 🍕 ☕ 🍿 🎨";
         foreach (var emoji in choices.Split(' '))
         {
             var button = new Button { Content = emoji, FontFamily = new FontFamily("Segoe UI Emoji"),
-                Foreground = White, FontSize = 18, Width = 36, Height = 36, MinWidth = 0,
-                MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(2) };
-            button.Click += (_,_) => { popup.IsOpen = false; _ = Send(ctx,"react",new { id, emoji }); };
+                Foreground = White, Background = Brushes.Transparent, FontSize = 21, Height = 36,
+                Padding = new Thickness(0), Margin = new Thickness(2) };
+            button.Click += (_,_) => { palette.Close(); Pick(emoji); };
             panel.Children.Add(button);
         }
         var more = ButtonFor("All emoji…",() =>
         {
-            popup.IsOpen = false;
-            Picker.Reactions(ctx,emoji => _ = Send(ctx,"react",new { id, emoji }));
+            palette.Close();
+            Picker.Reactions(ctx,Pick);
         },Pink);
-        panel.Children.Add(more);
-        popup.IsOpen = true;
+        more.Margin = new Thickness(2,8,2,2);
+        more.Padding = new Thickness(8);
+        content.Children.Add(more);
     }
 
-    private static void NewThread(NativeContext ctx, FrameworkElement parent, string parentId, string sourceId)
+    internal static void NewThread(NativeContext ctx, string parentId, string? sourceId = null)
     {
-        var content = new StackPanel { Margin = new Thickness(22) };
-        var dialog = new Window { Title = "Create thread", Owner = Window.GetWindow(parent),
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = PanelInk,
-            Width = 400, SizeToContent = SizeToContent.Height, Content = content, ResizeMode = ResizeMode.NoResize };
-        var name = new TextBox { MaxLength = 64, Margin = new Thickness(0,6,0,12) };
+        bool forum = Flag(ctx.Channel,"forum");
+        string title = forum ? "Create post" : "Create thread";
+        var content = new StackPanel { Margin = new Thickness(22,16,22,22) };
+        var name = new TextBox { MaxLength = 64, Margin = new Thickness(0,6,0,15) };
         var first = new TextBox { MaxLength = 4000, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
-            Height = 100, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0,6,0,12) };
-        content.Children.Add(Label("Thread name",White,15,true));
+            Height = 112, VerticalContentAlignment = VerticalAlignment.Top,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0,6,0,0) };
+        var error = Label("",Red);
+        error.TextWrapping = TextWrapping.Wrap;
+        error.Margin = new Thickness(0,10,0,0);
+        error.Visibility = Visibility.Collapsed;
+        var cancel = new Button { Content = "Cancel", Margin = new Thickness(0,0,8,0) };
+        var create = new Button { Content = title, Background = Pink, Foreground = PanelInk };
+        content.Children.Add(Label(forum ? "Post title" : "Thread name",White,14,true));
         content.Children.Add(name);
-        content.Children.Add(Label("First message (optional)", Dim));
+        content.Children.Add(Label(forum ? "First message" : "First message (optional)",White,14,true));
         content.Children.Add(first);
-        var create = ButtonFor("Create thread", () =>
-        {
-            if (string.IsNullOrWhiteSpace(name.Text)) { name.Focus(); return; }
-            dialog.DialogResult = true;
-        }, Pink);
-        create.IsDefault = true;
-        var cancel = ButtonFor("Cancel",dialog.Close);
-        cancel.IsCancel = true;
+        content.Children.Add(error);
         content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, create } });
-        dialog.Loaded += (_,_) => name.Focus();
-        if (dialog.ShowDialog() == true) _ = Submit();
+            Margin = new Thickness(0,18,0,0), HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { cancel, create } });
+        name.Loaded += (_,_) => name.Focus();
+        var dialog = ctx.Shell.OpenSheet(title,content,480);
+        cancel.Click += (_,_) => dialog.Close();
+        create.Click += async (_,_) => await Submit();
+        name.PreviewKeyDown += async (_,e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            await Submit();
+        };
+
         async Task Submit()
         {
-            var ack = await Send(ctx, "createThread", new { parentId, sourceId, name = name.Text, text = first.Text });
-            if (Id(ack) is { Length: > 0 } channel) ctx.Select(channel);
+            if (!create.IsEnabled || !dialog.IsOpen) return;
+            if (string.IsNullOrWhiteSpace(name.Text)) { name.Focus(); return; }
+            if (forum && string.IsNullOrWhiteSpace(first.Text)) { first.Focus(); return; }
+            error.Visibility = Visibility.Collapsed;
+            content.IsEnabled = false;
+            create.Content = "Creating…";
+            try
+            {
+                // The server distinguishes an absent sourceId from an explicit null.
+                object payload = sourceId == null
+                    ? new { parentId, name = name.Text, text = first.Text }
+                    : new { parentId, sourceId, name = name.Text, text = first.Text };
+                var ack = await ctx.Client.SendAsync("createThread",payload);
+                if (!dialog.IsOpen) return;
+                dialog.Close();
+                ctx.Select(Id(ack));
+            }
+            catch (Exception ex)
+            {
+                error.Text = ex.Message;
+                error.Visibility = Visibility.Visible;
+            }
+            finally
+            {
+                content.IsEnabled = true;
+                create.Content = title;
+            }
         }
     }
 }

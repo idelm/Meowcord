@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Meowcord.Native</RootNamespace>
     <AssemblyName>Meowcord</AssemblyName>
-    <Version>2.2.0</Version>
+    <Version>2.2.1</Version>
     <ApplicationIcon>..\launcher\Meowcord.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

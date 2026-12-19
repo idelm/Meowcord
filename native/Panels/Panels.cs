@@ -9,43 +9,48 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Meowcord.Native;
 
 public static class Panels
 {
-    public static void Friends(NativeContext ctx) => new PanelWindow(ctx).Start(w => w.FriendsPage());
-    public static void NewGroup(NativeContext ctx) => new PanelWindow(ctx).Start(w => w.GroupPicker());
-    public static void GroupSettings(NativeContext ctx) => new PanelWindow(ctx).Start(w => w.GroupPage(PanelWindow.Id(ctx.Channel)));
-    public static void Profile(NativeContext ctx, string userId) => new PanelWindow(ctx).Start(w => w.ProfilePage(userId));
-    public static void Settings(NativeContext ctx) => new PanelWindow(ctx).Start(w => w.SettingsPage());
-    public static void AddServer(NativeContext ctx) => new PanelWindow(ctx).Start(w => w.AddServerPage());
-    public static void ServerSettings(NativeContext ctx) => new PanelWindow(ctx).Start(w => w.ServerPage());
-    public static void Invite(NativeContext ctx) => new PanelWindow(ctx).Start(w => w.InvitePage());
-    public static void AddChannel(NativeContext ctx) => new PanelWindow(ctx).Start(w => w.ChannelPage());
-    public static void EditChannel(NativeContext ctx, string channelId) => new PanelWindow(ctx).Start(w => w.ChannelPage(channelId));
-    public static void Poll(NativeContext ctx) => Poll(ctx, null);
-    public static bool Poll(NativeContext ctx, string? replyTo)
+    public static void Friends(NativeContext ctx) => _ = new PanelPage(ctx).Start(w => w.FriendsPage(), 640, 680);
+    public static void NewGroup(NativeContext ctx) => _ = new PanelPage(ctx).Start(w => w.GroupPicker());
+    public static void GroupSettings(NativeContext ctx) => _ = new PanelPage(ctx).Start(w => w.GroupPage(PanelPage.Id(ctx.Channel)));
+    public static void Profile(NativeContext ctx, string userId) => _ = new PanelPage(ctx).Start(w => w.ProfilePage(userId));
+    public static Task Settings(NativeContext ctx) => new PanelPage(ctx).Start(w => w.SettingsPage(), 640, 680);
+    public static void AddServer(NativeContext ctx) => _ = new PanelPage(ctx).Start(w => w.AddServerPage());
+    public static void ServerSettings(NativeContext ctx) => _ = new PanelPage(ctx).Start(w => w.ServerPage(), 900, 670);
+    public static void Invite(NativeContext ctx) => _ = new PanelPage(ctx).Start(w => w.InvitePage());
+    public static void AddChannel(NativeContext ctx) => _ = new PanelPage(ctx).Start(w => w.ChannelPage());
+    public static void EditChannel(NativeContext ctx, string channelId) => _ = new PanelPage(ctx).Start(w => w.ChannelPage(channelId));
+    public static void Poll(NativeContext ctx) => _ = Poll(ctx, null);
+    public static async Task<bool> Poll(NativeContext ctx, string? replyTo)
     {
-        var window = new PanelWindow(ctx);
-        window.Start(w => w.PollPage(replyTo));
-        return window.PollSent;
+        var panel = new PanelPage(ctx);
+        await panel.Start(w => w.PollPage(replyTo));
+        return panel.PollSent;
     }
 }
 
-// One modal with an internal history so navigation never creates nested modal owners.
-// Pages re-read the latest snapshot on return. Mutations use IDs captured on entry.
-internal sealed partial class PanelWindow : Window
+// A single sheet owns each navigation history. Pages re-read the latest snapshot
+// on return. Mutations use IDs captured on entry.
+internal sealed partial class PanelPage : ContentControl
 {
     private readonly NativeContext ctx;
     private readonly string serverId;
     private readonly string myId;
     private readonly Stack<Action> history = new();
-    private readonly StackPanel body = new() { Margin = new Thickness(24, 4, 24, 24) };
+    private readonly DockPanel root = new();
+    private ScrollViewer? navigation;
+    private readonly StackPanel body = new() { Margin = new Thickness(24, 13, 24, 20) };
+    private readonly StackPanel footer = new();
     private readonly ScrollViewer scroller;
-    private readonly TextBlock heading = LabelText("", 23, bold: true);
     private readonly TextBlock status = LabelText("");
-    private readonly Button back;
+    private Sheet? sheet;
+    private string title = "";
+    private bool recovery;
     private Action page = () => { };
     private bool busy;
 
@@ -78,73 +83,88 @@ internal sealed partial class PanelWindow : Window
     private JsonObject? Server => FindById("servers", serverId);
     private bool OwnerOf(JsonObject item) => Str(item, "ownerId") == myId;
 
-    internal PanelWindow(NativeContext context)
+    internal PanelPage(NativeContext context)
     {
         ctx = context;
         serverId = Id(ctx.Server);
         myId = Id(ctx.Me);
-        Owner = Application.Current.MainWindow;
-        ShowInTaskbar = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Width = Math.Min(596, SystemParameters.WorkArea.Width);
-        Height = Math.Min(690, SystemParameters.WorkArea.Height - 20);
-        MinWidth = Math.Min(420, Width);
-        MinHeight = Math.Min(340, Height);
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        VerticalContentAlignment = VerticalAlignment.Stretch;
+        Focusable = false;
         UseLayoutRounding = true;
-        Background = Paint("#25252f");
         Foreground = Ink;
-        FontFamily = new FontFamily("Segoe UI");
         FontSize = 14;
 
-        var root = new DockPanel();
-        var top = new DockPanel { Margin = new Thickness(24, 18, 18, 8) };
-        back = Btn("← Back", Back);
-        back.Visibility = Visibility.Collapsed;
-        Add(back, top);
-        var close = Btn("Close", Close);
-        DockPanel.SetDock(close, Dock.Right);
-        Add(close, top);
-        heading.VerticalAlignment = VerticalAlignment.Center;
-        heading.Margin = new Thickness(0, 0, 8, 0);
-        Add(heading, top);
-        DockPanel.SetDock(top, Dock.Top);
-        Add(top, root);
-
+        var main = Add(new DockPanel(), root);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        Add(footer, main);
         status.Margin = new Thickness(24, 8, 24, 16);
         status.Visibility = Visibility.Collapsed;
         DockPanel.SetDock(status, Dock.Bottom);
-        Add(status, root);
+        Add(status, main);
         scroller = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Add(scroller, root);
+        Add(scroller, main);
         Content = root;
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Escape) return;
-            e.Handled = true;
-            if (!busy) Back();
-        };
     }
 
-    internal void Start(Action<PanelWindow> first)
+    internal async Task Start(Action<PanelPage> first, double width = 560, double height = double.NaN)
     {
         Render(() => first(this));
-        ShowDialog();
+        sheet = ctx.Shell.OpenSheet(title, this, width, height, scroll: false);
+        sheet.CanDismiss = CanDismiss;
+        await sheet.Completion;
+        if (recovery) ctx.SignOut();
     }
+
+    private Task<bool> CanDismiss() => busy ? Task.FromResult(false) : recovery
+        ? ctx.Shell.ConfirmAsync("Have you saved the new recovery key? You won’t see it again.", "Recovery key", "I’ve saved it")
+        : Task.FromResult(true);
+
+    private void Close() => sheet?.Close();
 
     private void Render(Action next)
     {
         page = next;
         body.Children.Clear();
+        footer.Children.Clear();
         Status("");
-        back.Visibility = history.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (sheet != null) sheet.GoBack = history.Count == 0 ? null : () => { if (!busy) Back(); };
         scroller.ScrollToTop();
         next();
+        // Wait for WPF to measure the new controls and for any submit to finish
+        // re-enabling the form. Preserve focus on the active sidebar button.
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (sheet == null || ctx.Shell.TopSheet != sheet || busy || navigation?.IsKeyboardFocusWithin == true) return;
+            var field = body.Children.OfType<Control>().FirstOrDefault(control =>
+                control is PasswordBox or TextBox { IsReadOnly: false } && control.IsEnabled && control.IsVisible);
+            if (field?.Focus() == true) return;
+            if (!body.MoveFocus(new TraversalRequest(FocusNavigationDirection.First))) sheet.Focus();
+        }, DispatcherPriority.Input);
     }
 
     private void Push(Action next)
     {
         history.Push(page);
+        Render(next);
+    }
+
+    // Keep local edits, including a newly picked image, when visiting account security.
+    private void PushFromForm(Action next)
+    {
+        var fields = body.Children.Cast<UIElement>().ToArray();
+        var actions = footer.Children.Cast<UIElement>().ToArray();
+        var offset = scroller.VerticalOffset;
+        var caption = title;
+        history.Push(() =>
+        {
+            title = caption;
+            if (sheet != null) sheet.Title = caption;
+            foreach (var field in fields) Add(field);
+            foreach (var action in actions) Add(action, footer);
+            scroller.ScrollToVerticalOffset(offset);
+        });
         Render(next);
     }
 
@@ -157,14 +177,19 @@ internal sealed partial class PanelWindow : Window
     private void Done(string message)
     {
         Back();
-        if (IsVisible) Status(message, Green);
+        if (sheet?.IsOpen == true) Status(message, Green);
         else ctx.Notify(message);
     }
 
-    private void PageTitle(string title)
+    private void PageTitle(string value)
     {
-        Title = title + " · Meowcord";
-        heading.Text = title;
+        title = navigation == null ? value : "Server settings";
+        if (navigation != null)
+        {
+            var heading = Add(LabelText(value, 21, Ink, true));
+            heading.Margin = new Thickness(0, 4, 0, 10);
+        }
+        if (sheet != null) sheet.Title = title;
     }
 
     private void Status(string message, Brush? color = null)
@@ -174,9 +199,8 @@ internal sealed partial class PanelWindow : Window
         status.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private bool Confirm(string message, string caption) =>
-        MessageBox.Show(this, message, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning,
-            MessageBoxResult.No) == MessageBoxResult.Yes;
+    private Task<bool> ConfirmAsync(string message, string caption) =>
+        ctx.Shell.ConfirmAsync(message, caption, caption);
 
     private T Add<T>(T element, Panel? into = null) where T : UIElement
     {
@@ -198,6 +222,13 @@ internal sealed partial class PanelWindow : Window
     }
 
     private WrapPanel Bar(Panel? into = null) => Add(new WrapPanel { Margin = new Thickness(0, 5, 0, 3) }, into);
+
+    private WrapPanel Actions()
+    {
+        Add(new Border { Height = 1, Background = Paint("#3d3d49") }, footer);
+        return Add(new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(24, 10, 17, 12) }, footer);
+    }
 
     private StackPanel Card(Panel? into = null)
     {
@@ -245,15 +276,18 @@ internal sealed partial class PanelWindow : Window
     private async void Run(Func<Task> action)
     {
         if (busy) return;
+        var previous = Keyboard.FocusedElement as UIElement;
         busy = true;
-        body.IsEnabled = back.IsEnabled = false;
+        root.IsEnabled = false;
         Status("");
         try { await action(); }
         catch (Exception error) { Status(error.Message); }
         finally
         {
             busy = false;
-            body.IsEnabled = back.IsEnabled = true;
+            root.IsEnabled = true;
+            if (sheet != null && ctx.Shell.TopSheet == sheet && previous is { IsVisible: true, IsEnabled: true }
+                && root.IsAncestorOf(previous)) previous.Focus();
         }
     }
 
@@ -276,11 +310,15 @@ internal sealed partial class PanelWindow : Window
         return () => selected;
     }
 
-    private Func<string> ColorField(string title, string current)
+    private Func<string> ColorField(string title, string current, Action<Brush>? changed = null)
     {
         var input = Field(title, 7, ValidColor(current) ? current : Palette[0]);
         input.Foreground = UserColor(input.Text);
-        input.TextChanged += (_, _) => input.Foreground = UserColor(input.Text);
+        input.TextChanged += (_, _) =>
+        {
+            input.Foreground = UserColor(input.Text);
+            changed?.Invoke(input.Foreground);
+        };
         var bar = Bar();
         foreach (var hex in Palette)
         {
@@ -298,6 +336,7 @@ internal sealed partial class PanelWindow : Window
     {
         var field = Field(label, 0, value);
         field.IsReadOnly = true;
+        field.TextWrapping = TextWrapping.Wrap;
         field.GotKeyboardFocus += (_, _) => field.SelectAll();
         Link(Bar(), action, () =>
         {

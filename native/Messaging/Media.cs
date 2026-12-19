@@ -82,7 +82,7 @@ public static partial class MessageView
         {
             var name = Regex.Replace(Path.GetFileName(original),@"[\x00-\x1f\\/:*?""<>|\u202a-\u202e\u2066-\u2069]","_").Trim();
             var dialog = new SaveFileDialog { FileName = name, Title = "Save attachment", OverwritePrompt = true };
-            if (dialog.ShowDialog() != true) return;
+            if (dialog.ShowDialog(ctx.Shell) != true) return;
             var data = await GetBytes(ctx,path);
             await File.WriteAllBytesAsync(dialog.FileName,data);
             // Preserve Windows' download warning on files from other people.
@@ -106,7 +106,7 @@ public static partial class MessageView
         var download = ButtonFor("↓   " + name + "     " + FileSize(N(file,"size")), () => _ = Save(ctx,path,name),Dim);
         download.HorizontalAlignment = HorizontalAlignment.Left;
         download.ToolTip = "Save " + name;
-        if (gif) download.ContextMenu = Favorites(ctx,path,name);
+        if (gif) FavoriteMenu(ctx,download,path,name);
         panel.Children.Add(download);
         return panel;
     }
@@ -116,14 +116,11 @@ public static partial class MessageView
 
     private static string FavoriteLabel(bool saved) => saved ? "Remove from GIF favorites" : "Add to GIF favorites";
 
-    private static ContextMenu Favorites(NativeContext ctx, string url, string title)
-    {
-        var toggle = new MenuItem { Header = FavoriteLabel(IsFavorite(ctx,url)) };
-        toggle.Click += (_,_) => ctx.FavoriteGif(url,title);
-        var menu = new ContextMenu { Items = { toggle } };
-        menu.Opened += (_,_) => toggle.Header = FavoriteLabel(IsFavorite(ctx,url));
-        return menu;
-    }
+    private static (string Label, Action? Action) FavoriteAction(NativeContext ctx, string url, string title) =>
+        (FavoriteLabel(IsFavorite(ctx,url)), () => ctx.FavoriteGif(url,title));
+
+    private static void FavoriteMenu(NativeContext ctx, FrameworkElement target, string url, string title) =>
+        OnMenu(target,anchor => ctx.Shell.Menu(anchor,FavoriteAction(ctx,url,title)));
 
     private static Grid WithFavorite(NativeContext ctx, FrameworkElement picture, string url, string title)
     {
@@ -141,8 +138,9 @@ public static partial class MessageView
         Refresh();
         star.MouseEnter += (_,_) => Refresh();
         star.Click += (_,_) => ctx.FavoriteGif(url,title);
-        return new Grid { HorizontalAlignment = HorizontalAlignment.Left, ContextMenu = Favorites(ctx,url,title),
-            Children = { picture, star } };
+        var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Left, Children = { picture, star } };
+        FavoriteMenu(ctx,grid,url,title);
+        return grid;
     }
 
     private static async Task<BitmapSource> DecodeImage(byte[] bytes, int width)
@@ -162,16 +160,19 @@ public static partial class MessageView
         box.IsEnabled = false;
         try
         {
-            FrameworkElement full = gif ? Gif(bytes,1200,930) :
+            var full = gif ? Gif(bytes,1200,930) :
                 new Image { Source = await DecodeImage(bytes,2400), Stretch = Stretch.Uniform };
             if (!box.IsLoaded) return;
-            full.HorizontalAlignment = HorizontalAlignment.Center;
-            var view = new Window { Title = title, Owner = Window.GetWindow(box), Background = PanelInk,
-                Content = full, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Width = Math.Min(SystemParameters.WorkArea.Width*.85,1200),
-                Height = Math.Min(SystemParameters.WorkArea.Height*.85,930) };
-            view.PreviewKeyDown += (_,e) => { if (e.Key == Key.Escape) view.Close(); };
-            view.ShowDialog();
+            // Thumbnails reserve a fixed height. The enlarged view instead
+            // scales uniformly with the available space as the shell resizes.
+            full.Height = double.NaN;
+            if (full is Image image) image.StretchDirection = StretchDirection.Both;
+            full.HorizontalAlignment = HorizontalAlignment.Stretch;
+            RenderOptions.SetBitmapScalingMode(full, BitmapScalingMode.HighQuality);
+            var viewer = new Border { Background = PanelInk, Padding = new Thickness(12), Child = full };
+            var view = ctx.Shell.OpenSheet(string.IsNullOrWhiteSpace(title) ? "Image" : title,
+                viewer,1200,930,scroll:false);
+            await view.Completion;
         }
         catch (Exception error) { ctx.Notify(error.Message); }
         finally { box.IsEnabled = true; }
@@ -200,7 +201,7 @@ public static partial class MessageView
                 }
                 if (!inline)
                 {
-                    if (gif && favorite == null && path.StartsWith("/uploads/")) box.ContextMenu = Favorites(ctx,path,title);
+                    if (gif && favorite == null && path.StartsWith("/uploads/")) FavoriteMenu(ctx,box,path,title);
                     Click(box, () => _ = Enlarge(ctx,box,bytes,title,gif));
                 }
             }

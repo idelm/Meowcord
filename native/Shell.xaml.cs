@@ -18,6 +18,8 @@ namespace Meowcord.Native;
 
 public partial class App : Application
 {
+    internal static string VersionName => typeof(App).Assembly.GetName().Version!.ToString(3);
+
     protected override void OnStartup(StartupEventArgs e)
     {
         if(e.Args is ["--check"] or ["--check-connector"]){
@@ -91,10 +93,18 @@ public partial class Shell : Window
         Height=Math.Min(Height,SystemParameters.WorkArea.Height);
         SourceInitialized+=(_,_)=>{int yes=1;DwmSetWindowAttribute(new WindowInteropHelper(this).Handle,20,ref yes,4);};
         noticeTimer.Tick+=(_,_)=>{noticeTimer.Stop();Visible(Notice,false);};
+        bool quitApproved=false;
         Closing+=(_,e)=>{
             if(hostingBusy){e.Cancel=true;Notify("Please wait for the hosting change to finish.");return;}
-            if(host?.Running==true && MessageBox.Show(this,"Closing Meowcord will stop the host for everyone. Keep the window minimized to stay online. Quit anyway?",
-                "Stop hosting?",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes){e.Cancel=true;return;}
+            if(TopSheet is { } current){e.Cancel=true;current.RequestClose(false);return;}
+            if(!quitApproved&&host?.Running==true){
+                e.Cancel=true;
+                Act(async()=>{
+                    if(!await ConfirmAsync("Closing Meowcord will stop the host for everyone. Minimize the window to stay online.","Stop hosting?","Quit Meowcord"))return;
+                    quitApproved=true;Close();
+                });
+                return;
+            }
             closing.Cancel();Disconnect();host?.Dispose();
         };
         try {Landscape.ImageSource=NativeContext.Decode(NativeContext.Resource("banner.webp"),1600);}catch{}
@@ -147,7 +157,7 @@ public partial class Shell : Window
         address.ToolTip="https://chat.example.org";
         address.SelectAll();address.Focus();
         Forward("Connect",()=>Act(()=>Connect(address.Text)));
-        Back("About Meowcord  ·  2.2",About);
+        Back("About Meowcord  ·  "+App.VersionName,About);
         if(DesktopHost.Installed) {
             Add(Access,new Border{Height=1,Background=Paint("#40404C")},new(0,22,0,9));
             if(host?.Running==true){
@@ -166,11 +176,11 @@ public partial class Shell : Window
     }
     private void About(){
         var box=new StackPanel{Margin=new(20)};
-        Add(box,Label("Meowcord for Windows   ·   2.2.0",19,Pink,true));
+        Add(box,Label("Meowcord for Windows   ·   "+App.VersionName,19,Pink,true));
         Caption(box,"Third-party notices");
         Add(box,new TextBox{Text=System.Text.Encoding.UTF8.GetString(NativeContext.Resource("NOTICES.txt")),
             IsReadOnly=true,Height=350,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,TextWrapping=TextWrapping.Wrap,FontSize=12});
-        Modal("About Meowcord",box,600).ShowDialog();
+        OpenSheet("About Meowcord",box,600);
     }
     private async Task StartHost(bool internet){
         if(hostingBusy)return;
@@ -188,7 +198,7 @@ public partial class Shell : Window
     {
         if(host==null)return;
         var box=new StackPanel{Margin=new(24)};
-        var dialog=Modal("Hosting",box);
+        var dialog=OpenSheet("Hosting",box,464);
         var status=Add(box,Label("",18,Ink,true));
         void Status() => status.Text=!host.Running?"Host stopped":host.Public==""?"Hosting on this PC":host.LostConnection?"Internet connection lost":
             host.Link==DesktopHost.Reachability.Online?"Internet sharing is on":host.Link==DesktopHost.Reachability.Unreachable?"Address unreachable":"Checking public address…";
@@ -207,17 +217,11 @@ public partial class Shell : Window
                 finally{hostingBusy=false;}
             });
         }),new(0,0,0,8));
-        Add(box,Btn("Stop host",()=>{
-            if(hostingBusy||MessageBox.Show(dialog,"Disconnect everyone and stop the host?","Meowcord",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+        Add(box,Btn("Stop host",async()=>{
+            if(hostingBusy||!await ConfirmAsync("Disconnect everyone and stop the host?","Stop hosting","Stop host"))return;
             dialog.Close();Disconnect();host.Dispose();host=null;StartPage();
         }));
-        dialog.ShowDialog();
     }
-    private Window Modal(string title,FrameworkElement child,double width=464)=> new(){
-        Title=title,Owner=this,Background=Paint("#25252F"),Foreground=Ink,Width=width,SizeToContent=SizeToContent.Height,
-        MaxHeight=Math.Max(500,ActualHeight-60),ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-        Content=child,ShowInTaskbar=false,FontFamily=FontFamily,FontSize=14,Icon=Icon
-    };
     private static string Parameter(Uri uri,string name)
     {
         foreach(string s in new[]{uri.Fragment.TrimStart('#'),uri.Query.TrimStart('?')})
@@ -301,6 +305,7 @@ public partial class Shell : Window
     }
     private void Disconnect()
     {
+        CloseAllSheets();
         calls?.Dispose();calls=null;
         var old=connection;connection=null;old?.Dispose();
         ClearChat();

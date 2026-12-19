@@ -8,6 +8,8 @@ A self-hosted group chat with voice and video calls, screen sharing, GIFs and a 
 
 ## What's new in 2.2
 
+In **2.2.1**, Windows menus and settings open inside Meowcord. Select the server name, then **Server settings** to switch sections in the sidebar. GIFs, stickers and emoji open above the message box. Press **Esc** to go back or dismiss the current menu. Opening and saving files still uses the Windows file picker.
+
 - **Native Windows client.** Meowcord.exe is a self-contained Windows x64 app built with WPF. It uses the same accounts, chats, uploads and calls as the browser client. Native calls are audio-only and start muted. Use the browser for camera video, screen sharing, the live bandwidth display, advanced searches and appearance preferences.
 - **Account invitations.** The host owner can use **Invite** beside the Meowcord name to let someone register without joining a server. Send the link privately. They land on Friends and can add friends by username. A server’s own invitation still joins that server. Click the short server ID to copy the full identifier. It grants no access.
 - **GIFs, emoji and stickers.** Search by anime title or reaction, try “anime”, or paste a link. Tap a heart on a GIF in chat to save it, including a directly uploaded GIF. Open **GIF → Favorites** on either client to send it again. An uploaded favorite requires continued access to the original file. Search Unicode emoji by name, browse categories and choose a skin tone. Server owners can upload up to 50 custom emoji and stickers combined.
@@ -46,7 +48,9 @@ Use the hosting control beside your profile to copy the sign-in address, stop sh
 
 ## Upgrade the Windows host
 
-Quit Meowcord from the notification area and back up the entire **data** folder privately. Extract the full 2.2.0 host ZIP to a new folder. Copy **data** beside the new **Meowcord.exe** before launching it. This preserves accounts, chats, uploads and any named tunnel settings. Have everyone refresh the page. Keep the private backup for rollback. Older versions cannot read the new account invitation and GIF favorite records.
+For the Windows menu update from **2.2.0**, close Meowcord and replace **Meowcord.exe** in the same folder. Your server files and browser client stay the same.
+
+For earlier versions, quit Meowcord and back up the entire **data** folder privately. Extract the full host ZIP to a new folder. Copy **data** beside the new **Meowcord.exe** before launching it. This preserves accounts, chats, uploads and any named tunnel settings. Have everyone refresh the page. Keep the private backup for rollback. Versions before 2.2 cannot read the new account invitation and GIF favorite records.
 
 Upgrading from 2.0.0 or 2.0.1 removes sample profiles, scripted posts and unused example communities. Servers with invited friends, custom rooms or real conversations stay in place. Your own messages to a retired sample profile stay private. If all five example communities were unused, copy a fresh invitation from Friends after the upgrade.
 

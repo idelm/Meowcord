@@ -7,7 +7,7 @@ using System.Windows.Controls;
 
 namespace Meowcord.Native;
 
-internal sealed partial class PanelWindow
+internal sealed partial class PanelPage
 {
     private static bool GrantedRole(JsonObject server, string userId, string grant) =>
         Rows(server, "roles").Any(role => Strings(role).Contains(userId) && Strings(role, "permissions").Contains(grant));
@@ -79,7 +79,7 @@ internal sealed partial class PanelWindow
         if (role != null)
             Submit(actions, "Delete role", async () =>
             {
-                if (!Confirm($"Delete {NameOf(role)}? Everyone assigned to it loses the associated permissions and channel access.", "Delete role")) return;
+                if (!await ConfirmAsync($"Delete {NameOf(role)}? Everyone assigned to it loses the associated permissions and channel access.", "Delete role")) return;
                 await ctx.Client.SendAsync("deleteRole", new { serverId, id });
                 Done("Role deleted.");
             }, false, true);
@@ -183,7 +183,7 @@ internal sealed partial class PanelWindow
         void ActionButton(string title, string action, string prompt) => Submit(row, title, async () =>
         {
             int seconds = action == "timeout" && duration != null ? int.Parse(duration()) : 0;
-            if (!Confirm($"{title} · {NameOf(member)}\n\n{prompt}", title)) return;
+            if (!await ConfirmAsync($"{title} · {NameOf(member)}\n\n{prompt}", title)) return;
             await ctx.Client.SendAsync("moderateMember", new { serverId, memberId, action, seconds, reason = reason.Text });
             Done("Moderation action recorded.");
         }, false, true);
@@ -206,7 +206,7 @@ internal sealed partial class PanelWindow
             if (Str(ban, "reason") is { Length: > 0 } reason) Add(LabelText(reason), card);
             Submit(Bar(card), "Unban", async () =>
             {
-                if (!Confirm($"Allow {NameOf(ban)} to join again with a valid invitation?", "Unban member")) return;
+                if (!await ConfirmAsync($"Allow {NameOf(ban)} to join again with a valid invitation?", "Unban member")) return;
                 await ctx.Client.SendAsync("moderateMember", new { serverId, memberId = Id(ban), action = "unban" });
                 Render(page);
                 Status("Ban lifted.", Green);

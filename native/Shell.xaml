@@ -19,6 +19,7 @@
   </DrawingImage>
  </Window.Resources>
  <Grid Background="#25252F">
+  <Grid x:Name="MainSurface">
   <Grid x:Name="Gate" Background="#191920">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="480"/></Grid.ColumnDefinitions>
    <Border RenderOptions.BitmapScalingMode="HighQuality"><Border.Background><ImageBrush x:Name="Landscape" Stretch="UniformToFill" AlignmentX="Right"/></Border.Background></Border>
@@ -86,6 +87,8 @@
     </DockPanel>
    </Grid>
   </Grid>
+  </Grid>
+  <Grid x:Name="Sheets" ClipToBounds="True"/>
   <Border x:Name="Notice" Background="#743B59" Padding="17,11" VerticalAlignment="Top" HorizontalAlignment="Center"
           Margin="18" CornerRadius="10" MaxWidth="600" Visibility="Collapsed" IsHitTestVisible="False">
    <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontWeight="SemiBold"/>

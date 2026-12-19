@@ -44,10 +44,10 @@ public static partial class MessageView
         var timer = new DispatcherTimer();
         names.Click += (_,_) => { expanded = !expanded; Refresh(); };
         send.Click += (_,_) => _ = Submit(false);
-        finish.Click += (_,_) =>
+        finish.Click += async (_,_) =>
         {
-            if (MessageBox.Show("End voting and show final results?", "End poll", MessageBoxButton.YesNo,
-                MessageBoxImage.Question,MessageBoxResult.No) == MessageBoxResult.Yes) _ = Submit(true);
+            if (await ctx.Shell.ConfirmAsync("End voting and show final results?", "End poll", "End poll"))
+                await Submit(true);
         };
         footer.Children.Add(names);
         footer.Children.Add(finish);

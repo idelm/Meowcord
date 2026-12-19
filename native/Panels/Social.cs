@@ -8,7 +8,7 @@ using System.Windows.Media;
 
 namespace Meowcord.Native;
 
-internal sealed partial class PanelWindow
+internal sealed partial class PanelPage
 {
     private static readonly (string Id, string Title)[] Presences =
         [("online", "Online"), ("idle", "Idle"), ("dnd", "Do not disturb"), ("offline", "Invisible")];
@@ -125,7 +125,7 @@ internal sealed partial class PanelWindow
         void ActionButton(string title, string action, string? warning = null) =>
             Submit(row, title, async () =>
             {
-                if (warning != null && !Confirm(warning, title)) return;
+                if (warning != null && !await ConfirmAsync(warning, title)) return;
                 await ctx.Client.SendAsync("friend", new { action, userId, username });
                 Render(page);
             }, action is "accept" or "request", warning != null);
@@ -148,10 +148,11 @@ internal sealed partial class PanelWindow
         PageTitle("Profile");
         if (!ctx.Users.TryGetValue(userId, out var user)) { Note("This profile is unavailable."); return; }
         var roles = Rows(Server, "roles").Where(role => Strings(role).Contains(userId)).ToArray();
-        Identity(user, Presence(user), body, 78, roles.Length > 0 ? UserColor(Str(roles[0], "color")) : null);
+        Identity(user, Presence(user), Card(), 78, roles.Length > 0 ? UserColor(Str(roles[0], "color")) : null);
         if (Str(user, "bio") is { Length: > 0 } bio) { Section("About me"); Add(LabelText(bio)); }
         if (roles.Length > 0)
         {
+            Section("Roles");
             var chips = Bar();
             foreach (var role in roles)
                 Add(new Border { Child = LabelText("●  " + NameOf(role), 13, UserColor(Str(role, "color")), true),
@@ -230,7 +231,7 @@ internal sealed partial class PanelWindow
         if (members.Length < 10) Link(bar, "Add friends", () => Push(() => GroupPicker(group)));
         Submit(bar, "Leave group", async () =>
         {
-            if (!Confirm("You’ll need to be invited back. Leave this group?", "Leave group")) return;
+            if (!await ConfirmAsync("You’ll need to be invited back. Leave this group?", "Leave group")) return;
             await ctx.Client.SendAsync("leaveGroup", new { id });
             Close();
         }, false, true);
@@ -245,7 +246,7 @@ internal sealed partial class PanelWindow
             if (OwnerOf(group) && userId != myId)
                 Submit(row, "Remove", async () =>
                 {
-                    if (!Confirm($"Remove {NameOf(user)} from the group? They will lose access to messages and calls.", "Remove member")) return;
+                    if (!await ConfirmAsync($"Remove {NameOf(user)} from the group? They will lose access to messages and calls.", "Remove member")) return;
                     await ctx.Client.SendAsync("removeGroupMember", new { id, userId });
                     Render(page);
                 }, false, true);

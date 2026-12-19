@@ -79,24 +79,19 @@ public static class Picker
         return button;
     }
 
-    private sealed class Browser
+    private sealed class PickerView
     {
-        public readonly Window Window;
+        public readonly Sheet Sheet;
         public readonly TextBox Search = new() { Padding = new Thickness(9,6,9,6), MaxLength = 2048 };
         public readonly WrapPanel Tabs = new() { Margin = new Thickness(0,8,0,2) };
         public readonly WrapPanel Items = new();
         public readonly TextBlock Info = Caption("");
         public readonly DockPanel Fields = new();
         private readonly ScrollViewer scroll;
-        public Browser(string title, string hint)
+        public PickerView(NativeContext ctx, string title, string hint, bool reactions=false)
         {
             var root = new DockPanel { Margin = new Thickness(15) };
             var top = new StackPanel();
-            var heading = Caption(hint,16);
-            heading.Foreground = Pink;
-            heading.FontWeight = FontWeights.SemiBold;
-            heading.Margin = new Thickness(1,0,0,9);
-            top.Children.Add(heading);
             top.Children.Add(Fields);
             top.Children.Add(Tabs);
             top.Children.Add(Info);
@@ -106,17 +101,11 @@ public static class Picker
             scroll = new ScrollViewer { Content = Items, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             root.Children.Add(scroll);
-            Window = new Window { Title = title, Content = root, Width = 590, Height = 606, MinWidth = 414,
-                MinHeight = 350, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                ShowInTaskbar = false, Background = Ink, Foreground = Brushes.White,
-                FontFamily = new FontFamily("Segoe UI"), Owner = Application.Current?.Windows.OfType<Window>()
-                    .FirstOrDefault(w => w.IsActive && w.IsVisible) };
-            Window.PreviewKeyDown += (_,e) =>
-            {
-                if (e.Key == Key.Escape) { Window.Close(); e.Handled = true; }
-            };
+            Sheet = ctx.Shell.OpenSheet(title,root,590,580,scroll:false,
+                anchor:reactions ? null : ctx.Shell.Composer,dim:reactions);
             Search.ToolTip = hint;
-            Window.Loaded += (_,_) => Search.Focus();
+            System.Windows.Automation.AutomationProperties.SetName(Search,hint);
+            Search.Loaded += (_,_) => Search.Focus();
         }
         public void Clear(string status)
         {
@@ -124,10 +113,13 @@ public static class Picker
             Items.Children.Clear();
             Info.Text = status;
         }
-        public void Show()
+        public void AddSearch()
         {
-            Fields.Children.Add(Search);
-            Window.ShowDialog();
+            var placeholder = Caption((string)Search.ToolTip,15);
+            placeholder.Margin = new Thickness(11,0,9,0);
+            placeholder.IsHitTestVisible = false;
+            Search.TextChanged += (_,_) => placeholder.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+            Fields.Children.Add(new Grid { Children = {Search,placeholder} });
         }
     }
 
@@ -154,8 +146,8 @@ public static class Picker
 
     private static void Choose(NativeContext ctx, Action<string> pick, bool stickers, bool reactions)
     {
-        var view = new Browser(stickers ? "Stickers" : reactions ? "Add reaction" : "Emoji",
-            stickers ? "Search stickers" : "Search emoji");
+        var view = new PickerView(ctx,stickers ? "Stickers" : reactions ? "Add reaction" : "Emoji",
+            stickers ? "Search stickers" : "Search emoji",reactions);
         string user = ctx.Origin + "/" + S(ctx.Me,"id");
         if (!Recent.TryGetValue(user,out var history)) Recent[user] = history = new History();
         var custom = Rows(ctx.Server,"emojis").Where(e => (S(e,"kind")=="sticker") == stickers && !reactions).ToArray();
@@ -180,15 +172,8 @@ public static class Picker
         if (!stickers)
         {
             var tone = Btn(Tones[history.Tone]);
-            var menu = new ContextMenu();
-            for (int i = 0; i < Tones.Length; i++)
-            {
-                int index = i;
-                var choice = new MenuItem { Header = Tones[index] };
-                choice.Click += (_,_) => { history.Tone = index; tone.Content = Tones[index]; Refresh(); };
-                menu.Items.Add(choice);
-            }
-            tone.Click += (_,_) => { menu.PlacementTarget = tone; menu.IsOpen = true; };
+            tone.Click += (_,_) => ctx.Shell.Menu(tone,Tones.Select<string,(string,Action?)>((name,i) =>
+                (name,() => { history.Tone=i; tone.Content=name; Refresh(); })).ToArray());
             tone.ToolTip = "Skin tone";
             DockPanel.SetDock(tone,Dock.Right);
             view.Fields.Children.Add(tone);
@@ -204,7 +189,7 @@ public static class Picker
                 history.Picks.Insert(0,value);
                 if (history.Picks.Count > 32) history.Picks.RemoveAt(32);
             }
-            view.Window.Close();
+            view.Sheet.Close();
             pick(value);
         }
         // Unsupported Unicode additions still have a searchable description.
@@ -227,18 +212,24 @@ public static class Picker
             if (entry != null && entry.Variants.Length > 0)
             {
                 item.ToolTip = title + "   ·   Right-click for variants";
-                var menu = new ContextMenu();
-                menu.Opened += (_,_) =>
+                void ShowVariants()
                 {
-                    menu.Items.Clear();
+                    var choices = new WrapPanel { Margin = new Thickness(6) };
+                    var menu = ctx.Shell.OpenSheet("",choices,296,anchor:item,dim:false);
                     foreach (var variant in entry.Variants.Prepend(entry.Glyph))
                     {
-                        var option = new MenuItem { Header = variant, FontFamily = EmojiFont, FontSize = 21 };
-                        option.Click += (_,_) => Pick(variant);
-                        menu.Items.Add(option);
+                        var option = Tile(41,41,variant,()=>{menu.Close();Pick(variant);});
+                        option.Content=variant;
+                        option.FontFamily=EmojiFont;
+                        option.FontSize=22;
+                        choices.Children.Add(option);
                     }
+                }
+                item.MouseRightButtonUp += (_,e) => { e.Handled=true; ShowVariants(); };
+                item.PreviewKeyDown += (_,e) => {
+                    if (e.Key!=Key.Apps && !(e.Key==Key.F10 && Keyboard.Modifiers==ModifierKeys.Shift)) return;
+                    e.Handled=true; ShowVariants();
                 };
-                item.ContextMenu = menu;
             }
             view.Items.Children.Add(item);
         }
@@ -279,7 +270,7 @@ public static class Picker
         {
             int current = ++revision;
             await Task.Delay(130);
-            if (current == revision && view.Window.IsVisible) Refresh();
+            if (current == revision && view.Sheet.IsOpen) Refresh();
         };
         view.Search.PreviewKeyDown += (_,e) =>
         {
@@ -289,12 +280,12 @@ public static class Picker
             view.Items.Children.OfType<Button>().FirstOrDefault()?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         };
         Refresh();
-        view.Show();
+        view.AddSearch();
     }
 
     public static void Gifs(NativeContext ctx, Action<string> pickedUrl)
     {
-        var view = new Browser("GIFs","Search GIFs or paste an HTTPS link");
+        var view = new PickerView(ctx,"GIFs","Search GIFs or paste an HTTPS link");
         int revision = 0;
         bool favorites = false;
         var browse = Btn("Browse");
@@ -308,7 +299,7 @@ public static class Picker
             string url = entry.Url;
             var preview = Tile(162,115,"Send " + entry.Title,() =>
             {
-                view.Window.Close();
+                view.Sheet.Close();
                 pickedUrl(url);
             });
             preview.Content = Caption("Loading…");
@@ -401,11 +392,11 @@ public static class Picker
             {
                 view.Info.Text = "Searching nekos.best…";
                 await Task.Delay(450);
-                if (version != revision || !view.Window.IsVisible) return;
+                if (version != revision || !view.Sheet.IsOpen) return;
                 try
                 {
                     var bytes = await ctx.Client.GetFileAsync("/api/gifs?q=" + Uri.EscapeDataString(query),65536);
-                    if (version != revision || !view.Window.IsVisible) return;
+                    if (version != revision || !view.Sheet.IsOpen) return;
                     var data = JsonNode.Parse(bytes) as JsonObject;
                     foreach (var item in Choices(data,"items").Where(c => MessageView.ReactionUrl.IsMatch(c.Url)).Take(10)) Add(item);
                     view.Info.Text = "Search results   ·   Online GIFs from nekos.best";
@@ -423,6 +414,6 @@ public static class Picker
         saved.Click += (_,_) => { favorites = true; Refresh(); };
         view.Search.TextChanged += (_,_) => Refresh();
         Refresh();
-        view.Show();
+        view.AddSearch();
     }
 }

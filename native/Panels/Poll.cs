@@ -7,7 +7,7 @@ using System.Windows.Controls;
 
 namespace Meowcord.Native;
 
-internal sealed partial class PanelWindow
+internal sealed partial class PanelPage
 {
     internal bool PollSent { get; private set; }
 
@@ -58,7 +58,7 @@ internal sealed partial class PanelWindow
         var hours = Choices("24", [("1", "1 hr"), ("4", "4 hrs"), ("8", "8 hrs"), ("24", "1 day"), ("72", "3 days"), ("168", "7 days")]);
         var multiple = Tick("Allow multiple answers");
         Note("Everyone in this conversation can see who voted.");
-        Submit(Bar(), "Send poll", async () =>
+        Submit(Actions(), "Send poll", async () =>
         {
             var options = answers.Select(a => a.Input.Text.Trim()).ToArray();
             if (question.Text.Trim().Length == 0 || options.Any(a => a.Length == 0))

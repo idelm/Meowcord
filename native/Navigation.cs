@@ -162,8 +162,17 @@ public partial class Shell
             var banner=new DockPanel();
             DockPanel.SetDock(Add(banner,Label("⌄",19,Pink)),Dock.Right);
             Add(banner,Label(s.S("name"),19,Ink,true));
-            var menu=Nav(SideTop,banner,()=>Panels.ServerSettings(ctx));
-            menu.HorizontalContentAlignment=HorizontalAlignment.Stretch;menu.Background=Paint("#45354F");menu.Padding=new(12,16,12,16);menu.ToolTip="Server settings";
+            Button? menu=null;
+            menu=Nav(SideTop,banner,()=>{
+                var options=new List<(string,Action?)>();
+                if(s.S("invite")!="")options.Add(("Invite to server",()=>Panels.Invite(ctx)));
+                options.Add(("Server settings",()=>Panels.ServerSettings(ctx)));
+                if(s.S("ownerId")==ctx.Me.S())options.Add(("Create channel",()=>Panels.AddChannel(ctx)));
+                options.Add(("",null));
+                options.Add(("Copy server ID",()=>Copy(s.S(),Notify)));
+                Menu(menu,options.ToArray());
+            });
+            menu.HorizontalContentAlignment=HorizontalAlignment.Stretch;menu.Background=Paint("#45354F");menu.Padding=new(12,16,12,16);menu.ToolTip="Server menu";
             if(s.S("invite")!="") {
                 var b=Nav(SideTop,"＋ Invite to server",()=>Panels.Invite(ctx));b.Foreground=Pink;b.ToolTip="Register and join "+s.S("name");
             }
@@ -185,8 +194,12 @@ public partial class Shell
                     r.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                     r.ToolTip=voice?"Join voice · "+c.S("name"):c.S("name");
                     if(s.S("ownerId")==ctx.Me.S()&&c.S("parentId")==""){
-                        var cm=new ContextMenu();var option=new MenuItem{Header="Edit channel"};
-                        option.Click+=(_,_)=>Panels.EditChannel(ctx,c.S());cm.Items.Add(option);r.ContextMenu=cm;
+                        void EditMenu(FrameworkElement? target)=>Menu(target,("Edit channel",()=>Panels.EditChannel(ctx,c.S())));
+                        r.MouseRightButtonUp+=(_,e)=>{e.Handled=true;EditMenu(null);};
+                        r.PreviewKeyDown+=(_,e)=>{
+                            if(e.Key!=Key.Apps&&!(e.Key==Key.F10&&Keyboard.Modifiers==ModifierKeys.Shift))return;
+                            e.Handled=true;EditMenu(r);
+                        };
                     }
                     foreach(var v in ctx.State.Rows("voice").Where(x=>x.S("channelId")==c.S()))
                         if(ctx.Users.TryGetValue(v.S("userId"),out var member))
@@ -199,7 +212,14 @@ public partial class Shell
             }
         }
         if(calls!=null)DockPanel.SetDock(Add(AccountBar,calls.Controls),Dock.Top);
-        DockPanel.SetDock(Add(AccountBar,Tool("\uE713","Settings",()=>{Panels.Settings(ctx);if(connection!=null)Refresh(false);})),Dock.Right);
+        DockPanel.SetDock(Add(AccountBar,Tool("\uE713","Settings",async()=>{
+            var current=ctx;
+            bool previews=current.ShowPreviews;
+            await Panels.Settings(current);
+            // Profile changes arrive via state updates. Only local preview
+            // changes need a redraw, so Cancel keeps focus on the gear.
+            if(connection!=null&&ctx==current&&previews!=current.ShowPreviews)DrawMessages(false);
+        })),Dock.Right);
         if(host?.Running==true)DockPanel.SetDock(Add(AccountBar,Tool("\uE839","Manage hosting",HostWindow)),Dock.Right);
         var me=Person(ctx.Me);Nav(AccountBar,me,()=>ctx.Profile(ctx.Me.S())).Padding=new(1,2,1,2);
         var members=(ctx.Server??ctx.Channel).Ids().Where(ctx.Users.ContainsKey).Select(id=>ctx.Users[id]).OrderBy(u=>u.S("name"));
@@ -239,8 +259,12 @@ public partial class Shell
         void Right(FrameworkElement el)=>DockPanel.SetDock(Add(Header,el),Dock.Right);
         if(room!=""){
             if(server!=""||ctx.Channel.Flag("group"))Right(Tool("\uE716","Members",()=>{
-                if(ActualWidth<1070){var copy=new StackPanel();foreach(var id in (ctx.Server??ctx.Channel).Ids().Where(ctx.Users.ContainsKey))
-                    Nav(copy,Person(ctx.Users[id]),()=>ctx.Profile(id));Modal("Members",new ScrollViewer{Content=copy,MaxHeight=420},310).ShowDialog();}
+                if(ActualWidth<1070){
+                    var copy=new StackPanel{Margin=new(12)};
+                    foreach(var id in (ctx.Server??ctx.Channel).Ids().Where(ctx.Users.ContainsKey))
+                        Nav(copy,Person(ctx.Users[id]),()=>ctx.Profile(id));
+                    OpenSheet("Members",copy,332);
+                }
                 else {memberList=!memberList;ShowMembers();}
             }));
             Right(Tool("\uE721","Search in conversation",()=>Filter(false)));
@@ -264,8 +288,6 @@ public partial class Shell
     }
     private void AccountLink(){
         var panel=new StackPanel{Margin=new(24)};
-        var win=Modal("Invite to Meowcord",panel);
-        Add(panel,Label("Invite to Meowcord",22,Ink,true));
         var note=Add(panel,Label("Anyone with this private link can create an account. They start on Friends without joining any servers.",15,Muted),new(0,12,0,14));
         note.TextWrapping=TextWrapping.Wrap;
         var origin=ctx.State.S("publicUrl");
@@ -275,9 +297,9 @@ public partial class Shell
         var result=Label("",13,Pink);
         Add(panel,Btn("Copy account invite",()=>Copy(field.Text,t=>result.Text=t),true),new(0,12,0,8));
         Add(panel,Btn("Reset account link",()=>Act(async()=>{
-            if(MessageBox.Show(win,"Existing accounts will stay. Disable the previous account invite?","Replace link",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            if(!await ConfirmAsync("Existing accounts will stay. Disable the previous account invite?","Replace link","Replace link"))return;
             await ctx.Client.SendAsync("rotateAccountInvite",new{});field.Text=Url();result.Text="Link replaced.";
         })));
-        Add(panel,result,new(0,8,0,0));win.ShowDialog();
+        Add(panel,result,new(0,8,0,0));OpenSheet("Invite to Meowcord",panel,464);
     }
 }

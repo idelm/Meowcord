@@ -18,7 +18,13 @@
        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Overlay" Property="Background" Value="#15FFFFFF"/></Trigger>
        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Overlay" Property="Background" Value="#25FFA4C7"/></Trigger>
        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Overlay" Property="Background" Value="#33000000"/></Trigger>
-       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+       <MultiTrigger>
+        <MultiTrigger.Conditions>
+         <Condition Property="IsEnabled" Value="False"/>
+         <Condition Property="IsHitTestVisible" Value="True"/>
+        </MultiTrigger.Conditions>
+        <Setter Property="Opacity" Value=".45"/>
+       </MultiTrigger>
       </ControlTemplate.Triggers>
      </ControlTemplate>
     </Setter.Value>

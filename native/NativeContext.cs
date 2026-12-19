@@ -96,7 +96,7 @@ public sealed class NativeContext
     {
         if(!Regex.IsMatch(url,@"\Ahttps://nekos\.best/api/v2/[a-z]+/[a-f0-9-]{36}\.gif\z"))throw new InvalidDataException();
         using var request=new HttpRequestMessage(HttpMethod.Get,url);
-        request.Headers.UserAgent.ParseAdd("Meowcord/2.2.0 (https://github.com/idelm/Meowcord)");
+        request.Headers.UserAgent.ParseAdd($"Meowcord/{App.VersionName} (https://github.com/idelm/Meowcord)");
         using var response=await Gifs.SendAsync(request);
         response.EnsureSuccessStatusCode();
         if(response.Content.Headers.ContentType?.MediaType!="image/gif")throw new InvalidDataException();

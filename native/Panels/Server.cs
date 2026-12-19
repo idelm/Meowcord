@@ -5,11 +5,13 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace Meowcord.Native;
 
-internal sealed partial class PanelWindow
+internal sealed partial class PanelPage
 {
     private void SelectResult(JsonObject result)
     {
@@ -81,7 +83,7 @@ internal sealed partial class PanelWindow
         CopyField("Invitation link", $"{origin}/#invite={code}", "Copy invite link");
         Submit(Bar(), "Replace link", async () =>
         {
-            if (!Confirm("The old link will stop working. Existing members will keep access. Replace this invitation?", "Replace link")) return;
+            if (!await ConfirmAsync("The old link will stop working. Existing members will keep access. Replace this invitation?", "Replace link")) return;
             await ctx.Client.SendAsync("rotateInvite", new { id = serverId });
             Render(page);
             Status("Invitation replaced.", Green);
@@ -90,33 +92,105 @@ internal sealed partial class PanelWindow
 
     internal void ServerPage()
     {
-        PageTitle("Server settings");
         var server = Server;
-        if (server == null) { Note("Open a server first."); return; }
+        if (server == null) { PageTitle("Server settings"); Note("Open a server first."); return; }
         bool owner = OwnerOf(server);
-        Add(LabelText(NameOf(server), 20, Pink, true));
-        Note($"{Strings(server).Length} members  ·  " + (owner ? "You own this server." : "You’re a member."));
-        var links = Bar();
-        if (owner) Link(links, "Invite people", () => Push(InvitePage), true);
-        if (HasGrant(server, "manageChannels")) Link(links, "Channels", () => Push(ChannelList));
-        Link(links, "Members", () => Push(MemberList));
-        if (owner)
+        var rail = new StackPanel { Margin = new Thickness(11, 14, 11, 16) };
+        navigation = new ScrollViewer
         {
-            Link(links, "Roles", () => Push(RoleList));
-            Link(links, "Emoji & stickers", () => Push(EmojiPage));
+            Width = 212, Background = Paint("#1f1f29"), Content = rail,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        DockPanel.SetDock(navigation, Dock.Left);
+        root.Children.Insert(0, navigation);
+        var name = Add(LabelText(NameOf(server), 16, Ink, true), rail);
+        name.Margin = new Thickness(10, 4, 10, 4);
+        name.TextWrapping = TextWrapping.NoWrap;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        name.ToolTip = name.Text;
+        // Keep all common destinations in view even when the shell is short.
+        // The sidebar still scrolls independently for larger system text sizes.
+        navigation.SizeChanged += (_, e) =>
+        {
+            bool compact = e.NewSize.Height < 490;
+            rail.Margin = compact ? new Thickness(11, 6, 11, 6) : new Thickness(11, 14, 11, 16);
+            foreach (var child in rail.Children)
+            {
+                if (child is Button button)
+                    button.Padding = compact ? new Thickness(11, 4, 6, 4) : new Thickness(11, 8, 6, 8);
+                else if (child is TextBlock group && group != name)
+                    group.Margin = compact ? new Thickness(11, 8, 0, 3) : new Thickness(11, 15, 0, 5);
+            }
+        };
+        Button? selected = null;
+        void Group(string label)
+        {
+            var group = Add(LabelText(label.ToUpperInvariant(), 11, Muted, true), rail);
+            group.Margin = new Thickness(11, 15, 0, 5);
         }
+        void Destination(string label, string glyph, Action destination)
+        {
+            var button = Add(new Button { Background = Brushes.Transparent, Foreground = Muted,
+                HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(11, 8, 6, 8),
+                Margin = new Thickness(0, 1, 0, 1) }, rail);
+            AutomationProperties.SetName(button, label);
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                FontSize = 16, Width = 28, VerticalAlignment = VerticalAlignment.Center }, content);
+            Add(new TextBlock { Text = label }, content);
+            button.Content = content;
+            void Navigate()
+            {
+                if (selected == button && history.Count == 0) return;
+                if (selected != null) { selected.Background = Brushes.Transparent; selected.Foreground = Muted; }
+                selected = button;
+                button.Background = Shell.Soft;
+                button.Foreground = Pink;
+                history.Clear();
+                Render(destination);
+            }
+            button.Click += (_, _) => Navigate();
+            if (selected == null) Navigate();
+        }
+
+        Group("Server");
+        Destination("Overview", "\uE80F", () => ServerOverview(name));
+        if (HasGrant(server, "manageChannels")) Destination("Channels", "\uE8FD", ChannelList);
+        if (owner) Destination("Emoji & stickers", "\uE76E", EmojiPage);
+        Group("Community");
+        Destination("Members", "\uE716", MemberList);
+        if (owner) Destination("Roles", "\uE72E", RoleList);
+        if (owner) Destination("Invite people", "\uE8FA", InvitePage);
         if (HasGrant(server, "moderate"))
         {
-            Link(links, "Bans", () => Push(BansPage));
-            Link(links, "Activity", () => Push(AuditPage));
+            Group("Moderation");
+            Destination("Bans", "\uE711", BansPage);
+            Destination("Activity", "\uE81C", AuditPage);
         }
+    }
+
+    private void ServerOverview(TextBlock serverLabel)
+    {
+        PageTitle("Overview");
+        var server = Server;
+        if (server == null) { Note("Server unavailable."); return; }
+        serverLabel.ToolTip = serverLabel.Text = NameOf(server);
+        bool owner = OwnerOf(server);
+        var summary = Card();
+        Add(LabelText(NameOf(server), 18, Pink, true), summary);
+        int count = Strings(server).Length;
+        Note($"{count} {(count == 1 ? "member" : "members")}  ·  " + (owner ? "You own this server." : "You’re a member."), summary);
         if (owner) ServerForm(server);
         var warning = owner ? $"Delete {NameOf(server)}? This permanently removes all channels, threads and messages for everyone."
             : $"Leave {NameOf(server)}? You’ll need an invitation to return.";
         string action = owner ? "Delete server" : "Leave server";
+        Add(new Border { Height = 1, Background = Surface, Margin = new Thickness(0, 18, 0, 12) });
+        Note(owner ? "Deleting this server permanently removes its channels and messages for everyone."
+                   : "You’ll need a new invitation to return after leaving.");
         Submit(Bar(), action, async () =>
         {
-            if (!Confirm(warning, action)) return;
+            if (!await ConfirmAsync(warning, action)) return;
             SelectResult(await ctx.Client.SendAsync(owner ? "deleteServer" : "leaveServer", new { id = serverId }));
         }, false, true);
     }
@@ -215,7 +289,7 @@ internal sealed partial class PanelWindow
         {
             Submit(buttons, "Delete channel", async () =>
             {
-                if (!Confirm($"Delete {NameOf(channel)}? This permanently removes the channel, its messages and all its threads.", "Delete channel")) return;
+                if (!await ConfirmAsync($"Delete {NameOf(channel)}? This permanently removes the channel, its messages and all its threads.", "Delete channel")) return;
                 bool selected = Id(ctx.Channel) == id || Str(ctx.Channel, "parentId") == id;
                 var result = await ctx.Client.SendAsync("deleteChannel", new { id });
                 if (selected) SelectResult(result); else Done("Channel deleted.");
@@ -278,7 +352,7 @@ internal sealed partial class PanelWindow
             image.Margin = new Thickness(0, 0, 10, 0);
             var remove = Submit(row, "Remove", async () =>
             {
-                if (!Confirm($"Remove {code} from the server?", "Remove " + (sticker ? "sticker" : "emoji"))) return;
+                if (!await ConfirmAsync($"Remove {code} from the server?", "Remove " + (sticker ? "sticker" : "emoji"))) return;
                 await ctx.Client.SendAsync("removeEmoji", new { serverId, id = Id(item) });
                 Render(page);
             }, false, true);

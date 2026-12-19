@@ -29,7 +29,10 @@ public partial class Shell
             var f=new OpenFileDialog{Multiselect=true,Title="Attach files"};
             if(f.ShowDialog(this)==true)Attach(f.FileNames);
         }));
-        Add(BeforeText,Tool("\uE9D2","Create poll",()=>{if(Panels.Poll(ctx,reply==""?null:reply))ClearComposer();}));
+        Add(BeforeText,Tool("\uE9D2","Create poll",async()=>{
+            var target=room;
+            if(await Panels.Poll(ctx,reply==""?null:reply)&&room==target)ClearComposer();
+        }));
         var gif=Add(AfterText,Btn("GIF",()=>Picker.Gifs(ctx,SendGif),false,"Search GIFs"));
         gif.Background=Clear;gif.Padding=new(6,4,6,4);gif.Foreground=Muted;gif.FontSize=13;
         Add(AfterText,Tool("\uE8C3","Stickers",()=>Picker.Stickers(ctx,Insert)));
@@ -52,6 +55,10 @@ public partial class Shell
             }
         };
         PreviewKeyDown+=(_,e)=>{
+            if(TopSheet is { } sheet){
+                if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat)sheet.RequestClose(true);}
+                return;
+            }
             if(!Active)return;
             if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){Filter(false);e.Handled=true;}
             if(e.Key==Key.Escape){
@@ -181,18 +188,7 @@ public partial class Shell
         }
         DrawMessages(true);
     }
-    private void NewThread(){
-        var parentId=room;var panel=new StackPanel{Margin=new(22)};
-        var window=Modal(ctx.Channel.Flag("forum")?"Create post":"Start a thread",panel);
-        Caption(panel,"Title");var title=Add(panel,new TextBox{MaxLength=64});
-        Caption(panel,"First message");var body=Add(panel,new TextBox{MaxLength=4000,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,Height=106});
-        var error=Add(panel,Label("",13,Pink));error.TextWrapping=TextWrapping.Wrap;
-        Add(panel,Btn("Create",async()=>{
-            try{var result=await ctx.Client.SendAsync("createThread",new{parentId,name=title.Text,text=body.Text});window.Close();SelectRoom(result.S());}
-            catch(Exception e){error.Text=e.Message;}
-        },true),new(0,14,0,0));
-        window.ShowDialog();
-    }
+    private void NewThread()=>MessageView.NewThread(ctx,room);
     private bool AtEnd=>History.ScrollableHeight-History.VerticalOffset<40;
     private void Bottom(){Visible(Unread,false);Dispatcher.InvokeAsync(()=>History.ScrollToEnd(),DispatcherPriority.Loaded);}
     private static DateTime DateOf(JsonObject msg)=>DateTimeOffset.FromUnixTimeMilliseconds(msg["createdAt"]!.GetValue<long>()).LocalDateTime;
@@ -215,6 +211,10 @@ public partial class Shell
         var latest=all.LastOrDefault().S();
         bool added=latest!=messageEnd;
         messageEnd=latest;
+        // A reaction or another update can rebuild the row that just regained
+        // keyboard focus. Keep typing in chat possible when that button goes away.
+        if(TopSheet==null&&Messages.IsKeyboardFocusWithin&&Draft.IsVisible&&Draft.IsEnabled)
+            Draft.Focus();
         rows.Clear();Messages.Children.Clear();
         Messages.VerticalAlignment=room==""||ctx.Channel.Flag("forum")?VerticalAlignment.Top:VerticalAlignment.Bottom;
         if(room==""){
